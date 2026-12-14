@@ -58,14 +58,29 @@ mysql -u root -p < sql/seed.sql
 
 `seed.sql` 末尾自检查询应输出 16 条。
 
-### 2. 改数据库密码
+### 2. 生成自己的数据库配置
 
-`backend/config.py` 第 20 行左近，把 `TCM_DB_PASSWORD` 的默认值改成你本机的 MySQL 密码。
-演示机上也可以用环境变量，避免把密码写进仓库：
+`backend/config.py` **不在仓库里**（里面有各自的数据库密码），clone 下来后先复制模板：
+
+```bash
+cd backend
+copy config.example.py config.py      # Windows
+cp   config.example.py config.py      # macOS / Linux
+```
+
+再把 `config.py` 里的 `TCM_DB_PASSWORD` 默认值改成你本机的 MySQL 密码：
+
+```python
+"password": os.getenv("TCM_DB_PASSWORD", "你的密码"),
+```
+
+也可以不改文件，直接用环境变量（优先级更高）：
 
 ```bash
 set TCM_DB_PASSWORD=你的密码
 ```
+
+> `backend/config.py` 已写进 `.gitignore`，改完不会被提交，也不会覆盖别人的配置。
 
 ### 3. 装依赖并启动
 
@@ -106,7 +121,8 @@ curl http://127.0.0.1:5000/api/health
 ```
 backend/
   app.py                 路由与统一响应、异常转 JSON
-  config.py              MySQL / ES / 服务端口配置
+  config.example.py      配置模板（复制成 config.py 后填自己的密码）
+  config.py              本机配置，含密码，已被 .gitignore 忽略、不入库
   db.py                  MySQL 访问层（query / query_one / execute）
   es_client.py           ES 客户端、INDEX_MAPPING、bulk 写入
   services/
