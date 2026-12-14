@@ -49,7 +49,10 @@ const TCM = {
     el._t = setTimeout(() => { el.className = "msg"; }, 4000);
   },
 
-  /* ---------- 导航 ---------- */
+  /* ---------- 顶栏 ----------
+     挂在 #nav 上，输出「印章 + 馆名 + 方块导航」的整块顶栏。
+     页面只需保留 <div id="nav"></div>，不必各自复制一份头部结构，
+     改导航只改这一处。 */
   nav(active) {
     const host = document.getElementById("nav");
     if (!host) return;
@@ -57,16 +60,40 @@ const TCM = {
     const link = (href, label, key) =>
       '<a href="' + href + '"' + (key === active ? ' class="active"' : "") + ">" + label + "</a>";
 
-    host.className = "nav";
+    host.className = "siteheader";
     host.innerHTML =
-      '<span class="brand">中医医案文献检索馆<small>数据库实训 · 第 3 组</small></span>' +
-      link("/cases.html", "医案台账", "cases") +
-      link("/search.html", "知识检索", "search") +
-      link("/stats.html", "数据看板", "stats") +
-      '<span class="spacer"></span>' +
-      (u
-        ? '<span class="who">' + TCM.esc(u.username) + '<button onclick="TCM.logout()">退出</button></span>'
-        : link("/login.html", "登录 / 注册", "login"));
+      '<header class="topbar"><div class="topbar-inner">' +
+        '<a class="seal" href="/index.html" title="返回馆藏首页">医案<br>馆藏</a>' +
+        '<a class="brandbox" href="/index.html">' +
+          '<div class="brand-name">中医医案文献检索馆</div>' +
+          '<div class="brand-sub">数据库开发技术实训 · 教学 2 班 · 第 3 组</div>' +
+        "</a>" +
+        '<nav class="topnav">' +
+          link("/index.html", "馆藏首页", "home") +
+          link("/cases.html", "医案台账", "cases") +
+          link("/search.html", "知识检索", "search") +
+          link("/stats.html", "数据看板", "stats") +
+          (u ? link("/favorites.html", "我的收藏", "favorites") : "") +
+          (u
+            ? '<span class="who">' + TCM.esc(u.username) +
+              '<button type="button" onclick="TCM.logout()">退出</button></span>'
+            : link("/login.html", "登录 / 注册", "login")) +
+        "</nav>" +
+      "</div></header>";
+  },
+
+  /* ---------- 页脚 ----------
+     各页结构一致，直接追加到 body 末尾；已存在就不重复插。 */
+  footer() {
+    if (document.querySelector(".footer")) return;
+    const el = document.createElement("footer");
+    el.className = "footer";
+    el.innerHTML =
+      '<div class="footer-inner">' +
+        "<div><b>中医医案文献检索馆</b> · 数据库开发技术实训 · 2026</div>" +
+        "<div>Flask · MySQL · Elasticsearch 7.17 + IK 分词 · 教学演示项目，数据仅供学习使用</div>" +
+      "</div>";
+    document.body.appendChild(el);
   },
 
   /* ---------- 通用分页 ----------

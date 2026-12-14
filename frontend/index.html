@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中医医案文献检索馆</title>
+<link rel="stylesheet" href="/css/antique.css">
+<style>
+/* 首页专属：大标题区与两处卡片区，公共组件仍走 antique.css */
+
+/* ---------- 首屏 ---------- */
+.hero{
+  position:relative;border-bottom:1px solid var(--line);
+  background:
+    radial-gradient(820px 360px at 50% -6%, rgba(158,92,29,.13), transparent 72%),
+    radial-gradient(closest-side, rgba(255,255,255,.4), transparent 100%) 0 0/120px 120px;
+}
+.hero::after{                      /* 回纹压边 */
+  content:"";position:absolute;left:0;right:0;bottom:0;height:4px;
+  background:repeating-linear-gradient(90deg,rgba(158,92,29,.12) 0 8px,transparent 8px 16px);
+}
+.hero-inner{max-width:var(--wrap);margin:0 auto;padding:52px 24px 34px;text-align:center}
+.hero h1{
+  font-family:var(--serif);font-size:40px;font-weight:700;
+  letter-spacing:10px;text-indent:10px;line-height:1.45;color:#2f2219;
+}
+.hero .en{font-size:11.5px;letter-spacing:3px;color:var(--faint);margin-top:10px}
+.hero .intro{max-width:780px;margin:20px auto 0;font-size:13.5px;line-height:2.1;color:var(--brown)}
+.hero .intro strong{color:#7c4a20;font-weight:700}
+
+/* 检索框 */
+.searchbar{display:flex;max-width:700px;margin:26px auto 0;border:1px solid var(--line-strong);
+  background:#fff;box-shadow:0 4px 16px rgba(120,80,30,.07)}
+.searchbar:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(158,92,29,.13)}
+.searchbar input{
+  flex:1;min-width:0;height:48px;border:0;border-right:1px solid var(--line-soft);
+  padding:0 16px;font-size:14.5px;background:none;color:var(--ink);outline:0;
+}
+.searchbar input::placeholder{color:var(--faint)}
+.searchbar button{
+  flex:0 0 108px;height:48px;border:0;background:var(--accent);color:#fff;cursor:pointer;
+  font-family:var(--serif);font-size:17px;letter-spacing:5px;text-indent:5px;
+}
+.searchbar button:hover{background:var(--accent-d)}
+
+/* 四个数字 */
+.stats{display:flex;margin-top:30px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.stat{flex:1;min-width:0;padding:13px 6px;position:relative}
+.stat + .stat::before{content:"";position:absolute;left:0;top:22%;bottom:22%;width:1px;background:var(--line)}
+.stat .n{font-family:var(--serif);font-size:30px;line-height:1.2;color:var(--accent);letter-spacing:1px}
+.stat .t{font-size:12px;color:var(--muted);letter-spacing:2px;margin-top:2px}
+
+/* ---------- 区块 ---------- */
+/* width:100% 不能省：body 是 flex 容器，块级子元素加 margin:auto 后
+   会按 fit-content 收窄，导致分科卡片只占中间一小条 */
+.block{width:100%;max-width:var(--wrap);margin:0 auto;padding:30px 24px 0}
+.block:last-of-type{padding-bottom:46px}
+.block-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  padding-bottom:10px;margin-bottom:16px;border-bottom:1px solid var(--line)}
+.block-head h2{font-family:var(--serif);font-size:19px;letter-spacing:3px;color:#7c4a20;
+  display:flex;align-items:center;gap:9px}
+.block-head h2::before{content:"";width:3px;height:16px;background:var(--accent)}
+.block-head .more{font-size:12.5px;color:var(--accent);letter-spacing:.5px}
+.block-head .more:hover{text-decoration:underline;text-underline-offset:3px}
+
+/* 分科卡片 */
+.cats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.cat{
+  display:block;background:var(--paper-2);border:1px solid var(--line);padding:18px 18px 16px;
+  position:relative;transition:border-color .18s,box-shadow .18s,transform .18s;
+}
+.cat::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--accent);
+  transform:scaleX(0);transform-origin:left;transition:transform .22s}
+.cat:hover{border-color:#c9a978;box-shadow:0 4px 16px rgba(120,80,30,.09);transform:translateY(-2px);color:inherit}
+.cat:hover::after{transform:scaleX(1)}
+.cat .cn{font-family:var(--serif);font-size:18px;letter-spacing:3px;color:#2f2219}
+.cat .num{font-family:var(--serif);font-size:27px;color:var(--accent);line-height:1.3;margin-top:8px}
+.cat .num small{font-size:11.5px;color:var(--muted);margin-left:5px;letter-spacing:1px}
+
+/* 最新收录 */
+.latest{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.latest .case{
+  background:var(--paper-2);border:1px solid var(--line);padding:15px 16px;
+  display:flex;flex-direction:column;gap:7px;transition:border-color .18s,box-shadow .18s;
+}
+.latest .case:hover{border-color:#c9a978;box-shadow:0 4px 14px rgba(120,80,30,.08)}
+.latest .case h3{font-family:var(--serif);font-size:16px;line-height:1.55}
+.latest .case h3 a{color:#2f2219}
+.latest .case h3 a:hover{color:var(--accent)}
+.latest .case .brief{font-size:12.5px;line-height:1.85;color:var(--brown);margin:0;
+  display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.latest .case .tags{margin-top:auto}
+
+@media (max-width:960px){
+  .hero-inner{padding:40px 18px 28px}
+  .hero h1{font-size:30px;letter-spacing:6px;text-indent:6px}
+  .cats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .latest{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:720px){
+  .block{padding:24px 18px 0}
+  .stats{flex-wrap:wrap}
+  .stat{flex:1 1 50%;padding:10px 4px}
+  .stat:nth-child(3)::before{display:none}
+  .stat .n{font-size:24px}
+  .latest{grid-template-columns:1fr}
+  .searchbar button{flex-basis:88px;font-size:15px;letter-spacing:3px}
+}
+@media (max-width:480px){
+  .hero h1{font-size:24px;letter-spacing:4px;text-indent:4px}
+  .hero .intro{font-size:12.5px}
+  .cats{grid-template-columns:1fr}
+  .stat{flex:1 1 100%}
+  .stat + .stat::before{display:none}
+}
+</style>
+</head>
+<body>
+<div id="nav"></div>
+
+<!-- 首屏 -->
+<section class="hero">
+  <div class="hero-inner">
+    <h1>中医医案文献检索馆</h1>
+    <div class="en">RETRIEVAL OF MEDICAL CASE LITERATURE IN TCM</div>
+    <p class="intro">
+      本馆整理先秦至民国历代医案原文，以医家辨证思路与方药记录为核心著录对象，
+      支持按病名、证型、医家、朝代与科别检索。检索对象是<strong>医案原文</strong>而非分类标签，
+      命中的原文片段以朱色标出；登录后可收藏医案、撰写批注，形成个人学习记录。
+    </p>
+
+    <div class="searchbar">
+      <input id="q" type="text" autocomplete="off"
+             placeholder="输入病名、证型或原文片段，如：肝郁脾虚 / 逍遥散">
+      <button id="go" type="button">检索</button>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><div class="n" id="nCases">16</div><div class="t">馆藏医案</div></div>
+      <div class="stat"><div class="n" id="nDoc">15</div><div class="t">涉及医家</div></div>
+      <div class="stat"><div class="n" id="nDyn">7</div><div class="t">覆盖朝代</div></div>
+      <div class="stat"><div class="n" id="nCat">4</div><div class="t">分科门类</div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 分科别浏览 -->
+<section class="block">
+  <div class="block-head">
+    <h2>分科别浏览</h2>
+    <a class="more" href="/cases.html">查看全部医案 →</a>
+  </div>
+  <div class="cats" id="cats"></div>
+</section>
+
+<!-- 最新收录 -->
+<section class="block">
+  <div class="block-head">
+    <h2>最新收录</h2>
+    <a class="more" href="/search.html">检索更多原文 →</a>
+  </div>
+  <div class="latest" id="latest"></div>
+</section>
+
+<script src="/js/common.js"></script>
+<script>
+(function () {
+  // 取不到接口数据就保留 HTML 里的兜底数字，页面不会出现空白格
+  const esc = TCM.esc;
+
+  TCM.nav("home");
+  TCM.footer();
+
+  async function loadStats() {
+    try {
+      const ov = await TCM.api("/api/stats/overview");
+      document.getElementById("nCases").textContent = ov.cases;
+      document.getElementById("nDoc").textContent = ov.physicians;
+      document.getElementById("nDyn").textContent = ov.dynasties;
+    } catch (e) { /* 保留兜底值 */ }
+  }
+
+  async function loadCats() {
+    const host = document.getElementById("cats");
+    try {
+      const r = await TCM.api("/api/stats/category");
+      document.getElementById("nCat").textContent = r.buckets.length;
+      host.innerHTML = r.buckets.map(b =>
+        // 带 category 进台账，台账页读取这个参数预填筛选。
+        // 之前不带参数，四个卡片点进去都是全量 16 条，等于没做筛选。
+        '<a class="cat" href="/cases.html?category=' + encodeURIComponent(b.name) + '">' +
+          '<div class="cn">' + esc(b.name) + "</div>" +
+          '<div class="num">' + b.count + "<small>条医案</small></div>" +
+        "</a>"
+      ).join("");
+    } catch (e) {
+      host.innerHTML = '<div class="brief sub">暂无分科数据，请确认 MySQL 已启动</div>';
+    }
+  }
+
+  async function loadLatest() {
+    const host = document.getElementById("latest");
+    try {
+      const data = await TCM.api("/api/cases?page=1&size=6");
+      host.innerHTML = (data.items || []).map(it => {
+        const tags =
+          (it.category ? '<span class="tag">' + esc(it.category) + "</span>" : "") +
+          (it.dynasty ? '<span class="tag gray">' + esc(it.dynasty) + "</span>" : "") +
+          (it.physician ? '<span class="tag gray">' + esc(it.physician) + "</span>" : "");
+        return '<article class="case">' +
+          '<h3><a href="/case_detail.html?id=' + it.id + '">' + esc(it.title) + "</a></h3>" +
+          '<div class="tags">' + tags + "</div>" +
+          '<p class="brief">' + esc(it.brief) + "…</p>" +
+        "</article>";
+      }).join("");
+    } catch (e) {
+      host.innerHTML = '<div class="sub">暂无数据</div>';
+    }
+  }
+
+  document.getElementById("go").onclick = function () {
+    const q = document.getElementById("q").value.trim();
+    location.href = "/search.html" + (q ? "?q=" + encodeURIComponent(q) : "");
+  };
+  document.getElementById("q").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") document.getElementById("go").click();
+  });
+
+  loadStats();
+  loadCats();
+  loadLatest();
+})();
+</script>
+</body>
+</html>

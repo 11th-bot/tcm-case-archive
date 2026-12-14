@@ -31,8 +31,13 @@ def list_cases(q="", dynasty="", category="", page=1, size=10):
     where, args = [], []
     q = (q or "").strip()
     if q:
-        where.append("(title LIKE %s OR content LIKE %s)")
-        args += ["%" + q + "%", "%" + q + "%"]
+        # 台账页检索框写的是「病名 / 证型 / 医家 / 原文片段」，
+        # 只匹配 title+content 的话搜"张仲景"会返回 0 条，和提示语自相矛盾。
+        # 科别/朝代也一并 LIKE，这样直接输"内科""宋"和检索页的结果口径一致。
+        where.append("(title LIKE %s OR content LIKE %s OR physician LIKE %s"
+                     " OR syndrome LIKE %s OR source LIKE %s"
+                     " OR category LIKE %s OR dynasty LIKE %s)")
+        args += ["%" + q + "%"] * 7
     if dynasty:
         where.append("dynasty = %s")
         args.append(dynasty)

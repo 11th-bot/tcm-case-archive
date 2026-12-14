@@ -37,7 +37,7 @@
 
 | 方法 | 路径 | 参数 | 说明 |
 |---|---|---|---|
-| GET | `/api/cases` | `q`、`dynasty`、`category`、`page`、`size` | 列表。`q` 同时匹配标题与正文（LIKE）。`size` 上限 50 |
+| GET | `/api/cases` | `q`、`dynasty`、`category`、`page`、`size` | 列表。`q` 用 LIKE 匹配标题、正文、医家、证型、出处、科别、朝代。`size` 上限 50 |
 | GET | `/api/cases/<id>` | — | 详情。带 `X-User-Id` 时多返回 `favorited` |
 | POST | `/api/cases` | JSON：`title`*、`content`*、`physician`、`dynasty`、`category`、`syndrome`、`source` | 新增。`*` 为必填 |
 
@@ -71,12 +71,36 @@
 
 | 方法 | 路径 | 参数 | 说明 |
 |---|---|---|---|
-| POST | `/api/sync` | — | 删索引 → 按 mapping 重建 → 灌入 `cases_seed.json` |
-| GET | `/api/search` | `q`、`dynasty`、`category`、`page`、`size` | 原文全文检索 |
+| POST | `/api/sync` | — | 删索引 → 按 mapping 重建 → 从 **MySQL** 灌入全部医案（库里取不到数据时退回 `cases_seed.json`） |
+| GET | `/api/search` | `q`、`dynasty`、`category`、`page`、`size` | 原文全文检索。`q` 与 `dynasty`/`category` 至少给一个；只给筛选时按类浏览该批医案（`match_all` + filter） |
+
+`/api/sync` 返回同步条数与数据源，便于确认台账新增的医案是否已进索引：
+
+```json
+{ "code": 0, "message": "同步完成：17 条（数据源 MySQL）",
+  "data": { "synced": true, "count": 17, "source": "mysql" } }
+```
+
+ES 未连接时返回 `code=1`、HTTP 500，`message` 为「Elasticsearch 未连接，请先启动 ES 再同步」。
 
 `q` 用空格分隔多个词，词之间按 **AND** 处理；`multi_match` 内部也设了 `operator: "and"`，防止"肝郁脾虚"被拆成单字后乱命中。
 
-返回比台账多两个字段：
+检索覆盖的字段与权重：
+
+| 字段 | 类型 | 权重 | 说明 |
+|---|---|---|---|
+| `title` | text (ik_max_word) | 3 | 病名/证名 |
+| `physician.text` | text (ik_max_word) | 2 | 医家，搜"张仲景"能命中 |
+| `syndrome.text` | text (ik_max_word) | 2 | 证型 |
+| `content` | text (ik_max_word) | 1 | 医案原文（课题主检索对象） |
+| `source.text` | text (ik_max_word) | 1 | 出处/书名 |
+| `category` | keyword | 1 | 直接输"内科"也能命中，不必去点筛选 |
+| `dynasty` | keyword | 1 | 同上，输"宋"命中宋代医案 |
+
+`physician` / `syndrome` / `source` 的主字段仍是 `keyword`（筛选、精确匹配用），
+另挂一个 `ik_max_word` 分词子字段 `.text` 供检索——`keyword` 本身不分词，不加子字段时搜"仲景"永远 0 条。
+
+返回比台账多这些字段：
 
 ```json
 {
@@ -87,6 +111,8 @@
       "title": "肝郁脾虚 逍遥散证",
       "highlight_title": "<em class=\"hl\">肝</em><em class=\"hl\">郁</em>脾虚 逍遥散证",
       "highlight_content": "此<em class=\"hl\">肝</em><em class=\"hl\">郁</em>日久，木不疏土…",
+      "highlight_physician": "<em class=\"hl\">张仲景</em>",   // 命中在医家时就高亮该字段
+      "highlight_syndrome": null,
       "score": 6.294
     }
   ]
@@ -94,6 +120,9 @@
 ```
 
 `highlight_*` 是后端拼好的 HTML，前端直接插入、不要再转义。
+
+但后端拼的这段不是原文原样：原文先经过 `html.escape`，只有命中词被包成 `<em class="hl">`。
+所以用户录入的 `<img onerror=...>` 在检索结果里只会显示成文字，不会被当成代码执行。
 
 ---
 

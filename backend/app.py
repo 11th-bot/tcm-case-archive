@@ -185,9 +185,10 @@ def api_note_add(case_id):
 
 @app.route("/api/sync", methods=["POST"])
 def api_sync():
-    """把 MySQL/JSON 里的医案同步到 ES。"""
-    ok_flag, msg = search_service.ensure_index_and_sync()
-    return ok({"synced": True}, msg) if ok_flag else fail(msg, 1, 500)
+    """把 MySQL 里的医案全量同步到 ES（库里没数据时退回 JSON 种子）。"""
+    res = search_service.ensure_index_and_sync()
+    data = {"synced": res["ok"], "count": res["count"], "source": res["source"]}
+    return ok(data, res["message"]) if res["ok"] else fail(res["message"], 1, 500)
 
 
 @app.route("/api/search", methods=["GET"])
@@ -222,7 +223,8 @@ def api_stats_category():
 
 @app.route("/")
 def index():
-    return send_from_directory(FRONTEND_DIR, "login.html")
+    # 根路径给馆藏首页；登录页仍可通过 /login.html 直接访问
+    return send_from_directory(FRONTEND_DIR, "index.html")
 
 
 @app.after_request

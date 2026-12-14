@@ -4,133 +4,476 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>知识检索 · 中医医案文献检索馆</title>
-<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/antique.css">
+<style>
+/* 检索页专属：检索带、筛选栏、结果卡；按钮/表单/分页/高亮走 antique.css */
+
+/* ---------------- 检索带 ---------------- */
+.searchband{background:var(--paper-2);border-bottom:1px solid var(--line);position:relative}
+.searchband-inner{max-width:1180px;margin:0 auto;padding:20px 24px 24px}
+.sb-row{display:flex;gap:10px;align-items:stretch}
+.sb-input{flex:1;display:flex;align-items:center;background:#fff;border:1px solid #cbb695;
+  box-shadow:inset 0 1px 3px rgba(99,76,55,.08);padding:0 12px;height:46px}
+.sb-input:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px rgba(158,92,29,.12),inset 0 1px 3px rgba(99,76,55,.06)}
+.sb-input svg{flex:0 0 18px;color:#b09a7c}
+.sb-input input{flex:1;border:0;outline:0;height:44px;font-size:15px;padding:0 10px;
+  background:none;color:var(--ink);font-family:var(--sans)}
+.sb-input input::placeholder{color:#b3a48f}
+.btn-main{width:100px;height:46px;border:0;background:var(--accent);color:#fff;cursor:pointer;
+  font-family:var(--serif);font-size:17px;letter-spacing:4px;text-indent:4px}
+.btn-main:hover{background:#8c5017}
+.btn-main:disabled{opacity:.65;cursor:default}
+.btn-sub{height:46px;padding:0 18px;border:1px solid #c9a978;background:#f3e5cd;color:#7c4a20;
+  cursor:pointer;font-size:13px;letter-spacing:1px;font-family:var(--sans)}
+.btn-sub:hover{background:#ecdcbe}
+.btn-sub:disabled{opacity:.6;cursor:default}
+.sb-tip{display:flex;align-items:center;gap:14px;margin-top:10px;font-size:12px;color:var(--muted)}
+.sb-tip .engine{margin-left:auto;padding:2px 9px;border:1px solid var(--line);color:#7c6349;background:#fff}
+.sb-tip .engine.es{border-color:#b9c7a4;color:#4c6b34;background:#f3f7ec}
+.sb-tip .engine.mysql{border-color:#d9b48c;color:#8a5a18;background:#fbf1e0}
+.notice{display:none;margin-top:10px;padding:8px 10px;font-size:13px;border-left:3px solid var(--line);background:#fff}
+.notice.show{display:block}
+.notice.ok{border-color:#6f8f46;color:#41601f;background:#f5f9ee}
+.notice.err{border-color:var(--seal);color:#8c2b25;background:#fdf1ef}
+
+/* ---------------- 主体两栏 ---------------- */
+.layout{max-width:1180px;margin:18px auto 44px;padding:0 24px;display:grid;
+  grid-template-columns:212px minmax(0,1fr);gap:18px;align-items:start}
+
+/* 左：筛选 */
+.side{background:var(--paper-2);border:1px solid var(--line);position:sticky;top:14px}
+.side-head{padding:11px 12px;border-bottom:1px solid var(--line);background:var(--paper-3);
+  font-family:var(--serif);font-size:15px;letter-spacing:3px;color:#7c4a20;display:flex;align-items:center;gap:8px}
+.side-head span{width:3px;height:14px;background:var(--accent);display:inline-block}
+.grp{border-bottom:1px solid var(--line)}
+.grp:last-of-type{border-bottom:0}
+.grp-title{display:flex;align-items:center;gap:6px;padding:9px 12px;font-size:13px;
+  letter-spacing:2px;color:var(--brown);cursor:pointer;user-select:none;background:#f8f1e3}
+.grp-title:hover{background:#f4ebd9}
+.grp-title .tri{font-size:9px;color:#a89072;transition:transform .18s}
+.grp.closed .tri{transform:rotate(-90deg)}
+.grp.closed .grp-body{display:none}
+.grp-body{list-style:none;margin:0;padding:4px 0}
+.f-item{display:flex;align-items:center;gap:8px;padding:6px 12px 6px 18px;font-size:13px;
+  color:#4a3b2e;cursor:pointer;position:relative}
+.f-item:hover{background:#f7f0e2}
+.f-item .box{width:12px;height:12px;flex:0 0 12px;border:1px solid #bba889;background:#fff;
+  display:grid;place-items:center}
+.f-item .box::after{content:"";width:6px;height:3px;border-left:2px solid #fff;border-bottom:2px solid #fff;
+  transform:rotate(-45deg) translateY(-1px);opacity:0}
+.f-item .cnt{margin-left:auto;color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.f-item.on{color:var(--accent);font-weight:700;background:#fdf4e4}
+.f-item.on .box{background:var(--accent);border-color:var(--accent)}
+.f-item.on .box::after{opacity:1}
+.f-item.zero{color:#b9aa95}
+.f-item.zero .cnt{color:#c9bda9}
+.clear-btn{display:block;width:100%;padding:10px;border:0;border-top:1px solid var(--line);
+  background:var(--paper-3);color:#7c4a20;font-size:12.5px;letter-spacing:1px;cursor:pointer;font-family:var(--sans)}
+.clear-btn:hover{background:#ecdcbe}
+.side-note{padding:9px 12px;font-size:11.5px;line-height:1.7;color:var(--muted);border-top:1px dashed var(--line)}
+
+/* 右：结果 */
+.resbar{display:flex;align-items:center;gap:14px;padding:11px 14px;background:var(--paper-2);
+  border:1px solid var(--line);font-size:13px;color:var(--brown)}
+.resbar .t{font-family:var(--serif);font-size:15px;letter-spacing:2px;color:#7c4a20;
+  display:flex;align-items:center;gap:7px}
+.resbar .t b{font-weight:400;width:3px;height:14px;background:var(--accent);display:inline-block}
+.resbar .cnt b{color:var(--seal);font-size:15px;margin:0 2px}
+.resbar .right{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px;
+  flex:0 0 auto;white-space:nowrap}
+.resbar select{height:26px;border:1px solid #cbb695;background:#fff;color:var(--brown);
+  font-size:12.5px;padding:0 4px;font-family:var(--sans)}
+
+.list{display:flex;flex-direction:column;gap:10px}
+.res{display:grid;grid-template-columns:66px minmax(0,1fr) 318px;gap:16px;padding:15px 16px;
+  background:var(--paper-2);border:1px solid var(--line);position:relative}
+.res:hover{border-color:#c9a978;box-shadow:0 2px 10px rgba(120,80,30,.08)}
+.cover{width:66px;height:92px;border:1px solid #c9b492;background:linear-gradient(180deg,#f8eeda,#eddfc2);
+  position:relative;display:grid;place-items:center;box-shadow:1px 1px 0 #e2d3b8}
+.cover::before{content:"";position:absolute;left:7px;top:6px;bottom:6px;border-left:1px solid #cdb492;opacity:.75}
+.cover .cat{writing-mode:vertical-rl;font-family:var(--serif);font-size:15px;letter-spacing:4px;color:#7c4a20}
+.cover .no{position:absolute;right:5px;bottom:4px;font-size:10px;color:#a89072;font-family:var(--serif)}
+.pager{justify-content:flex-end}
+.pager .info{margin-right:auto;font-size:12.5px;color:var(--muted)}
+.res-main{min-width:0}
+.res-main h3{margin:1px 0 9px;font-family:var(--serif);font-size:18px;font-weight:700;
+  line-height:1.5;letter-spacing:.5px;color:#2f2219}
+.res-main h3 a:hover{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+em.hl{color:var(--hl);font-style:normal;font-weight:700}
+.meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 14px;
+  font-size:13px;line-height:1.95;color:#4a3b2e}
+.meta span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.meta span.wide{grid-column:1/-1}
+.meta i{font-style:normal;color:#a08b71;letter-spacing:2px;margin-right:5px}
+.match{background:#fbf4e6;border-left:2px solid var(--accent);padding:8px 11px;align-self:start;
+  display:flex;flex-direction:column}
+.match .tag{font-size:11.5px;color:var(--accent);letter-spacing:1.5px}
+.match p{margin:4px 0 0;font-size:13px;line-height:1.9;color:#5b4a39;
+  display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.mfoot{margin-top:9px;padding-top:7px;border-top:1px dashed rgba(158,92,29,.28);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.mfoot .go{color:var(--accent);border-bottom:1px solid rgba(158,92,29,.35);padding-bottom:1px;font-size:12.5px}
+.mfoot .go:hover{color:#7c4a20;border-color:#7c4a20}
+
+.empty{padding:46px 20px;text-align:center;color:var(--muted);font-size:13.5px;line-height:2;
+  background:var(--paper-2);border:1px solid var(--line)}
+.empty .big{font-family:var(--serif);font-size:17px;color:#7c4a20;letter-spacing:2px;margin-bottom:6px}
+.hint{background:var(--paper-2);border:1px solid var(--line);padding:34px 30px;text-align:center}
+.hint .zh{font-family:var(--serif);font-size:24px;letter-spacing:8px;text-indent:8px;color:#7c4a20}
+.hint .en{font-size:12px;letter-spacing:2px;color:#b09a7c;margin-top:6px}
+.hint p{max-width:620px;margin:16px auto 0;font-size:13px;line-height:2;color:#6a5641}
+.hint .chips{margin-top:20px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;font-size:12.5px}
+.hint .chips span{color:var(--muted);align-self:center;letter-spacing:1px}
+.hint .chips a{padding:5px 12px;border:1px solid var(--line);background:#fff;color:#7c4a20}
+.hint .chips a:hover{border-color:var(--accent);color:var(--accent)}
+
+@media (max-width:1000px){
+  .layout{grid-template-columns:1fr}
+  .res{grid-template-columns:60px minmax(0,1fr)}
+  .footer-inner{flex-direction:column;gap:6px}
+}
+</style>
 </head>
 <body>
+
 <div id="nav"></div>
 
-<div class="wrap">
-  <div class="card">
-    <h1>知识检索</h1>
-    <p class="sub">检索对象是医案<strong>原文</strong>，命中片段以红字标出。支持多关键词（空格分隔，按 AND 处理）与朝代、科别筛选。</p>
+<section class="searchband">
+  <div class="searchband-inner">
+    <div class="sb-row">
+      <label class="sb-input">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="10.5" cy="10.5" r="6.5"></circle><line x1="15.5" y1="15.5" x2="21" y2="21"></line>
+        </svg>
+        <input id="q" type="text" autocomplete="off"
+               placeholder="输入病名、证型、方药或原文片段，如：肝郁脾虚 / 逍遥散">
+      </label>
+      <button class="btn-main" id="searchBtn" type="button">检索</button>
+      <button class="btn-sub" id="syncBtn" type="button"
+              title="把 MySQL 里的医案全量重灌进 Elasticsearch 索引">重建索引</button>
+    </div>
+    <div class="sb-tip">
+      <span>多个词用空格分隔，词与词之间按「与」匹配；命中的原文片段以朱色标出。</span>
+      <span class="engine" id="engine">检索中…</span>
+    </div>
+    <div class="notice" id="notice"></div>
+  </div>
+</section>
 
-    <div class="toolbar">
-      <div class="grow">
-        <label for="q">检索词</label>
-        <input type="text" id="q" placeholder="如：肝郁脾虚 / 逍遥散 / 潮热盗汗">
-      </div>
-      <div>
-        <label for="dynasty">朝代</label>
-        <select id="dynasty">
-          <option value="">全部</option>
-          <option>汉</option><option>唐</option><option>宋</option>
-          <option>金</option><option>元</option><option>明</option><option>清</option>
+<div class="layout">
+  <!-- 左：筛选 -->
+  <aside class="side">
+    <div class="side-head"><span></span>分类筛选</div>
+
+    <div class="grp" id="grpCat">
+      <div class="grp-title" data-grp="grpCat"><i class="tri">▼</i>科　别</div>
+      <ul class="grp-body" id="catList"></ul>
+    </div>
+
+    <div class="grp" id="grpDyn">
+      <div class="grp-title" data-grp="grpDyn"><i class="tri">▼</i>朝　代</div>
+      <ul class="grp-body" id="dynList"></ul>
+    </div>
+
+    <button class="clear-btn" id="clearBtn" type="button">清空筛选条件</button>
+    <div class="side-note">计数为全馆藏量，不随检索词变化；科别与朝代各限选一项（对应接口的 category / dynasty 参数）。</div>
+  </aside>
+
+  <!-- 右：结果 -->
+  <main>
+    <div class="resbar">
+      <div class="t"><b></b>检索结果</div>
+      <div class="cnt" id="resCnt"></div>
+      <div class="right" id="sizeWrap">
+        <span>每页</span>
+        <select id="sizeSel">
+          <option value="5">5</option>
+          <option value="10" selected>10</option>
+          <option value="20">20</option>
         </select>
-      </div>
-      <div>
-        <label for="category">科别</label>
-        <select id="category">
-          <option value="">全部</option>
-          <option>内科</option><option>妇科</option><option>儿科</option><option>外科</option>
-        </select>
-      </div>
-      <div>
-        <label>&nbsp;</label>
-        <button class="btn" id="searchBtn" type="button">检索</button>
-      </div>
-      <div>
-        <label>&nbsp;</label>
-        <button class="btn btn-ghost" id="syncBtn" type="button" title="把医案数据重新灌入 ES 索引">重建索引</button>
+        <span>条</span>
       </div>
     </div>
 
-    <div class="msg" id="msg"></div>
-    <div id="meta" class="sub" style="margin:14px 0 0"></div>
-    <div id="list"></div>
+    <div class="list" id="list"></div>
     <div class="pager" id="pager"></div>
-    <div class="pager-info" id="pagerInfo"></div>
-  </div>
+  </main>
 </div>
+
 
 <script src="/js/common.js"></script>
 <script>
 (function () {
-  TCM.nav("search");
-  const SIZE = 5;
-  let page = 1;
+  const esc = TCM.esc;
+  const READS = ["肝郁脾虚", "逍遥散", "潮热盗汗", "脉弦细", "咳嗽"];   // 均已实测有命中
+  const CATS = ["内科", "妇科", "儿科", "外科"];
+  const DYNS = ["汉", "唐", "宋", "金", "元", "明", "清"];
+
+  const state = {
+    q: TCM.qs("q"),
+    dynasty: TCM.qs("dynasty"),
+    category: TCM.qs("category"),
+    page: 1,
+    size: 10,
+  };
 
   const qBox = document.getElementById("q");
-  const dBox = document.getElementById("dynasty");
-  const cBox = document.getElementById("category");
-  const msg = document.getElementById("msg");
-  const meta = document.getElementById("meta");
-  const list = document.getElementById("list");
+  const listHost = document.getElementById("list");
+  const pagerHost = document.getElementById("pager");
+  const cntHost = document.getElementById("resCnt");
+  const notice = document.getElementById("notice");
+  const engineHost = document.getElementById("engine");
 
-  async function search(p) {
-    page = p || 1;
-    list.innerHTML = '<div class="empty">检索中…</div>';
+  TCM.nav("search");
+  TCM.footer();
+
+  /* ---------- 左侧筛选：先渲染骨架，再补计数 ---------- */
+  // 计数是"全馆藏量"，不是当前检索的 facet，所以只在页面加载时取一次
+  const filterCounts = { cat: {}, dyn: {} };
+
+  function renderFilters() {
+    const build = (hostId, names, counts, field) => {
+      document.getElementById(hostId).innerHTML = names.map(n => {
+        const c = counts[n] || 0;
+        const on = state[field] === n;
+        return '<li class="f-item' + (on ? " on" : "") + (c === 0 ? " zero" : "") +
+          '" data-field="' + field + '" data-value="' + esc(n) + '">' +
+          '<i class="box"></i><span>' + esc(n) + "</span>" +
+          '<span class="cnt">(' + c + ")</span></li>";
+      }).join("");
+    };
+    build("catList", CATS, filterCounts.cat, "category");
+    build("dynList", DYNS, filterCounts.dyn, "dynasty");
+  }
+
+  async function loadCounts() {
+    try {
+      const [a, b] = await Promise.all([TCM.api("/api/stats/category"), TCM.api("/api/stats/dynasty")]);
+      (a.buckets || []).forEach(x => { filterCounts.cat[x.name] = x.count; });
+      (b.buckets || []).forEach(x => { filterCounts.dyn[x.name] = x.count; });
+    } catch (e) { /* 统计接口挂了就只显示不带计数的筛选骨架，页面照常能筛 */ }
+    renderFilters();
+  }
+
+  // 筛选点击：单选，再点一次取消；科别与朝代互不影响
+  document.querySelector(".side").addEventListener("click", e => {
+    const item = e.target.closest(".f-item");
+    if (item) {
+      const f = item.dataset.field, v = item.dataset.value;
+      state[f] = state[f] === v ? "" : v;
+      renderFilters();
+      run(1);
+      return;
+    }
+    const title = e.target.closest(".grp-title");
+    if (title) document.getElementById(title.dataset.grp).classList.toggle("closed");
+  });
+
+  document.getElementById("clearBtn").onclick = () => {
+    state.dynasty = state.category = "";
+    renderFilters();
+    run(1);
+  };
+
+  /* ---------- 检索 ---------- */
+  function setNotice(text, ok) {
+    if (!text) { notice.className = "notice"; return; }
+    notice.textContent = text;
+    notice.className = "notice show " + (ok ? "ok" : "err");
+    clearTimeout(notice._t);
+    notice._t = setTimeout(() => { notice.className = "notice"; }, 6000);
+  }
+
+  function syncUrl() {
+    const p = new URLSearchParams();
+    if (state.q) p.set("q", state.q);
+    if (state.dynasty) p.set("dynasty", state.dynasty);
+    if (state.category) p.set("category", state.category);
+    history.replaceState(null, "", location.pathname + (p.toString() ? "?" + p : ""));
+  }
+
+  async function run(p) {
+    state.page = p || 1;
+    // 关键词和筛选都没有时才回引导页；
+    // 只点了科别 / 朝代也应当能浏览该类的全部医案（ES 侧走 match_all + filter）
+    if (!state.q && !state.dynasty && !state.category) { renderIdle(); return; }
+    listHost.innerHTML = '<div class="empty">检索中…</div>';
+    pagerHost.innerHTML = "";
+
     try {
       const params = new URLSearchParams({
-        q: qBox.value.trim(), dynasty: dBox.value, category: cBox.value,
-        page: String(page), size: String(SIZE),
+        q: state.q,
+        dynasty: state.dynasty,
+        category: state.category,
+        page: String(state.page),
+        size: String(state.size),
       });
       const data = await TCM.api("/api/search?" + params.toString());
       render(data);
+      syncUrl();
     } catch (e) {
-      list.innerHTML = '<div class="empty">' + TCM.esc(e.message) + "</div>";
-      meta.textContent = "";
-      TCM.pager("pager", "pagerInfo", 0, SIZE, 1, search);
+      listHost.innerHTML = '<div class="empty"><div class="big">检索失败</div>' + esc(e.message) + "</div>";
+      cntHost.textContent = "";
+      pagerHost.innerHTML = "";
     }
   }
 
   function render(data) {
-    const engine = data.engine === "elasticsearch"
-      ? "Elasticsearch · ik_max_word 分词"
-      : "MySQL 降级匹配（ES 未连接，仅做 LIKE 匹配）";
-    meta.innerHTML = "找到 <strong>" + data.total + "</strong> 条 &nbsp;·&nbsp; " + TCM.esc(engine);
+    document.getElementById("sizeWrap").style.visibility = "visible";
+    const es = data.engine === "elasticsearch";
+    engineHost.className = "engine " + (es ? "es" : "mysql");
+    engineHost.textContent = es
+      ? "Elasticsearch · ik_max_word"
+      : "MySQL 降级匹配 · ES 未连接";
+
+    const pages = data.pages || Math.max(1, Math.ceil(data.total / data.size));
+    cntHost.innerHTML = data.total > 0
+      ? (state.q ? "共找到 " : "共浏览 ") + "<b>" + data.total + "</b> 条医案 · 第 " + data.page + " / " + pages + " 页"
+      : "未命中任何医案";
 
     const items = data.items || [];
     if (!items.length) {
-      list.innerHTML = '<div class="empty">没有命中任何医案</div>';
-    } else {
-      list.innerHTML = items.map(it => {
-        // highlight_* 是后端拼好的 HTML（含 <em class="hl">），不能再转义；
-        // 没有高亮时退回转义后的原文，避免把标签当文本显示
-        const title = it.highlight_title || TCM.esc(it.title);
-        const snippet = it.highlight_content || TCM.esc(String(it.content || "").slice(0, 150));
-        const tags =
-          (it.category ? '<span class="tag">' + TCM.esc(it.category) + "</span>" : "") +
-          (it.dynasty ? '<span class="tag gray">' + TCM.esc(it.dynasty) + "</span>" : "") +
-          (it.physician ? '<span class="tag gray">' + TCM.esc(it.physician) + "</span>" : "");
-        return '<div class="case-item">' +
-          '<h3><a href="/case_detail.html?id=' + it.id + '">' + title + "</a></h3>" +
-          "<div>" + tags + "</div>" +
-          '<p class="brief">' + snippet + "…</p>" +
-          "</div>";
-      }).join("");
+      listHost.innerHTML = '<div class="empty"><div class="big">没有命中</div>' +
+        "换个说法试试：减少检索词，或去掉朝代、科别筛选。<br>" +
+        "例：把「肝郁脾虚 脉弦」改成「肝郁脾虚」。</div>";
+      pagerHost.innerHTML = "";
+      return;
     }
-    TCM.pager("pager", "pagerInfo", data.total, data.size || SIZE, data.page || page, search);
+
+    listHost.innerHTML = items.map((it, i) => {
+      // highlight_* 由后端拼接：原文已 html.escape，只有命中的 <em class="hl"> 是真标签
+      const title = it.highlight_title || esc(it.title);
+      const snippet = it.highlight_content || esc(String(it.content || "").slice(0, 160));
+      // ES 配了 no_match_size，正文没命中时也会返回前 100 字（不带标红），
+      // 所以不能只看 highlight_content 有没有值，要看里面有没有 <em
+      const inBody = !!it.highlight_content && it.highlight_content.indexOf("<em") !== -1;
+      const no = (data.page - 1) * data.size + i + 1;
+      // 第 4 个参数是高亮值（后端拼好的安全 HTML，只有命中的 <em> 是真标签），
+      // 有高亮就优先用，否则退回转义后的原值
+      const cell = (label, v, wide, hl) => (hl || v)
+        ? '<span' + (wide ? ' class="wide"' : "") + "><i>" + label + "</i>" + (hl || esc(v)) + "</span>"
+        : "";
+      return '<article class="res">' +
+        '<div class="cover"><span class="cat">' + esc(it.category || "医案") +
+          '</span><span class="no">' + no + "</span></div>" +
+        '<div class="res-main">' +
+          '<h3><a href="/case_detail.html?id=' + it.id + '">' + title + "</a></h3>" +
+          '<div class="meta">' +
+            cell("著　者", it.physician, false, it.highlight_physician) +
+            cell("朝　代", it.dynasty) +
+            cell("科　别", it.category) +
+            cell("证　型", it.syndrome, false, it.highlight_syndrome) +
+            cell("出　处", it.source, true) +
+          "</div>" +
+        "</div>" +
+        '<div class="match"><div class="tag">' + (inBody ? "匹配原文" : "原文摘录") + '</div><p>' + snippet + "</p>" +
+          '<div class="mfoot">' +
+            "<span>" + (state.q && it.score ? "相关度 " + it.score : "") + "</span>" +
+            '<a class="go" href="/case_detail.html?id=' + it.id + '">阅读全文 →</a>' +
+          "</div>" +
+        "</div>" +
+      "</article>";
+    }).join("");
+
+    renderPager(data.total, data.size, data.page, pages);
   }
 
-  document.getElementById("searchBtn").onclick = () => search(1);
-  qBox.addEventListener("keydown", e => { if (e.key === "Enter") search(1); });
+  /* ---------- 分页 ---------- */
+  function renderPager(total, size, page, pages) {
+    if (total <= 0) { pagerHost.innerHTML = ""; return; }
+    const nums = [];
+    if (pages <= 7) {
+      for (let i = 1; i <= pages; i++) nums.push(i);
+    } else if (page <= 4) {
+      nums.push(1, 2, 3, 4, 5, "…", pages);
+    } else if (page >= pages - 3) {
+      nums.push(1, "…", pages - 4, pages - 3, pages - 2, pages - 1, pages);
+    } else {
+      nums.push(1, "…", page - 1, page, page + 1, "…", pages);
+    }
+
+    let html = '<span class="info">第 ' + page + " / " + pages + " 页 · 共 " + total + " 条</span>" +
+      '<button class="btn btn-ghost" data-go="' + (page - 1) + '"' + (page <= 1 ? " disabled" : "") + ">上一页</button>";
+    nums.forEach(n => {
+      html += n === "…"
+        ? '<span class="page-num dots">…</span>'
+        : '<button class="page-num' + (n === page ? " active" : "") + '" data-go="' + n + '">' + n + "</button>";
+    });
+    html += '<button class="btn btn-ghost" data-go="' + (page + 1) + '"' + (page >= pages ? " disabled" : "") + ">下一页</button>";
+    pagerHost.innerHTML = html;
+
+    // 页码区每次重绘都重新绑定，翻页后不会失效
+    pagerHost.querySelectorAll("button[data-go]").forEach(btn => {
+      btn.onclick = () => {
+        const p = parseInt(btn.dataset.go, 10);
+        if (p >= 1 && p <= pages) {
+          run(p);
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+      };
+    });
+  }
+
+  /* ---------- 初始态 ---------- */
+  function renderIdle() {
+    engineHost.className = "engine";
+    engineHost.textContent = "等待检索";
+    cntHost.textContent = "尚未检索";
+    document.getElementById("sizeWrap").style.visibility = "hidden";
+    pagerHost.innerHTML = "";
+    listHost.innerHTML = '<div class="hint">' +
+      '<div class="zh">以医案原文为检索对象</div>' +
+      '<div class="en">RETRIEVE FROM CASE TEXTS</div>' +
+      "<p>本馆著录先秦至民国历代医案，检索范围是<strong>医案原文</strong>与题名，" +
+      "而非后人加的分类标签。输入病名、证型、方药或任意原文片段，" +
+      "命中的字词会在原文摘录中直接标出，可直接核对方药的用法与辨证依据。</p>" +
+      '<div class="chips"><span>试试</span>' +
+      READS.map(w => '<a href="javascript:;" data-word="' + esc(w) + '">' + esc(w) + "</a>").join("") +
+      "</div></div>";
+
+    listHost.querySelectorAll("[data-word]").forEach(a => {
+      a.onclick = () => { qBox.value = a.dataset.word; state.q = a.dataset.word; run(1); };
+    });
+  }
+
+  /* ---------- 交互绑定 ---------- */
+  document.getElementById("searchBtn").onclick = () => {
+    state.q = qBox.value.trim();
+    run(1);
+  };
+  qBox.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      state.q = qBox.value.trim();
+      run(1);
+    }
+  });
+  document.getElementById("sizeSel").onchange = function () {
+    state.size = parseInt(this.value, 10);
+    run(1);
+  };
 
   document.getElementById("syncBtn").onclick = async function () {
     this.disabled = true;
-    TCM.showMsg(msg, "正在重建索引…", "ok");
+    setNotice("正在重建索引…", true);
     try {
-      await TCM.api("/api/sync", { method: "POST" });
-      TCM.showMsg(msg, "索引已重建，可以检索了", "ok");
+      const r = await TCM.api("/api/sync", { method: "POST" });
+      const from = r.source === "mysql" ? "MySQL" : "JSON 种子";
+      setNotice("索引已重建：" + r.count + " 条（数据源 " + from + "）", true);
+      // 台账页刚新增的医案，同步后立刻重查一次才看得到
+      if (state.q || state.dynasty || state.category) run(1);
     } catch (e) {
-      TCM.showMsg(msg, e.message, "error");
+      setNotice(e.message, false);
     } finally {
       this.disabled = false;
     }
   };
 
-  // 支持从台账页带词跳过来：/search.html?q=xxx
-  qBox.value = TCM.qs("q");
-  if (qBox.value) search(1);
+  /* ---------- 启动 ---------- */
+  qBox.value = state.q;
+  renderIdle();
+  loadCounts();
+  if (state.q || state.dynasty || state.category) run(1);
 })();
 </script>
 </body>

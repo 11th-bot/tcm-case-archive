@@ -4,31 +4,81 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>医案详情 · 中医医案文献检索馆</title>
-<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/antique.css">
+<style>
+.crumb{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:0 0 14px}
+.crumb a{color:var(--accent)}
+.crumb .sep{color:var(--line-strong)}
+.crumb .cur{color:var(--brown)}
+.detail-title{margin-bottom:10px}
+.detail-meta{margin:0 0 16px}
+.origin + .sub{margin-top:14px}
+/* 侧栏按钮竖排，宽度撑满更整齐 */
+.fav-row{flex-direction:column;align-items:stretch}
+.fav-row .btn{width:100%}
+.fav-row .sub{text-align:center;margin-top:2px}
+</style>
 </head>
 <body>
 <div id="nav"></div>
 
 <div class="wrap">
-  <div class="card">
-    <div id="head"><div class="empty">加载中…</div></div>
-    <div class="msg" id="msg"></div>
-    <div id="favBox" style="margin-top:18px"></div>
-  </div>
+  <nav class="crumb">
+    <a href="/cases.html">医案台账</a>
+    <span class="sep">/</span>
+    <a href="/search.html">知识检索</a>
+    <span class="sep">/</span>
+    <span class="cur">医案详情</span>
+  </nav>
 
-  <div class="card" style="margin-top:18px">
-    <h2 style="margin-top:0">批注</h2>
-    <div class="msg" id="noteMsg"></div>
-    <div id="noteList"><div class="empty">暂无批注</div></div>
+  <div class="detail-grid">
+    <!-- 左：原文与批注 -->
+    <div class="col">
+      <section class="panel">
+        <div class="panel-body">
+          <div id="head"><div class="empty">加载中…</div></div>
+          <div class="msg" id="msg"></div>
+        </div>
+      </section>
 
-    <div id="noteForm" style="display:none;margin-top:16px">
-      <label for="noteText">写一条批注</label>
-      <textarea id="noteText" rows="3" placeholder="记录辨证思路、方药心得或存疑之处"></textarea>
-      <div style="margin-top:10px">
-        <button class="btn" id="noteSave" type="button">保存批注</button>
-      </div>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>批注</h2>
+          <div class="aside" id="noteCount"></div>
+        </div>
+        <div class="panel-body">
+          <div class="msg" id="noteMsg"></div>
+          <div id="noteList"><div class="empty">暂无批注</div></div>
+
+          <div id="noteForm" style="display:none;margin-top:16px">
+            <label for="noteText">写一条批注</label>
+            <textarea id="noteText" rows="3" placeholder="记录辨证思路、方药心得或存疑之处"></textarea>
+            <div style="margin-top:10px">
+              <button class="btn" id="noteSave" type="button">保存批注</button>
+            </div>
+          </div>
+          <p class="sub" id="noteHint" style="margin-top:10px"></p>
+        </div>
+      </section>
     </div>
-    <p class="sub" id="noteHint" style="margin-top:10px"></p>
+
+    <!-- 右：操作与著录信息 -->
+    <aside class="col sticky-col">
+      <section class="panel">
+        <div class="panel-head"><h2>馆藏操作</h2></div>
+        <div class="panel-body">
+          <div id="favBox" class="fav-row"><div class="empty">加载中…</div></div>
+          <div class="field-hint" style="margin-top:12px">收藏后可在「我的收藏」集中查看。</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>著录信息</h2></div>
+        <div class="panel-body">
+          <dl class="meta-table" id="metaBox"></dl>
+        </div>
+      </section>
+    </aside>
   </div>
 </div>
 
@@ -36,12 +86,14 @@
 <script>
 (function () {
   TCM.nav("cases");
+  TCM.footer();
   const id = TCM.qs("id");
   if (!id) { location.href = "/cases.html"; return; }
 
   const head = document.getElementById("head");
   const msg = document.getElementById("msg");
   const noteMsg = document.getElementById("noteMsg");
+  const metaBox = document.getElementById("metaBox");
 
   function renderCase(c) {
     const tags =
@@ -51,23 +103,32 @@
       (c.syndrome ? '<span class="tag gray">' + TCM.esc(c.syndrome) + "</span>" : "");
 
     head.innerHTML =
-      "<h1>" + TCM.esc(c.title) + "</h1>" +
-      "<div class='detail-meta'>" + tags + "</div>" +
-      "<div class='origin'>" + TCM.esc(c.content) + "</div>" +
-      "<p class='sub'>出处：" + TCM.esc(c.source || "未标注") +
-      " &nbsp;·&nbsp; 收录时间：" + TCM.date(c.created_at) + "</p>";
+      '<h1 class="detail-title">' + TCM.esc(c.title) + "</h1>" +
+      '<div class="detail-meta">' + tags + "</div>" +
+      '<div class="origin">' + TCM.esc(c.content) + "</div>";
+
+    // 著录信息拆到右侧栏，正文只留标题与原文
+    const row = (k, v) => "<dt>" + k + "</dt><dd>" + (v ? TCM.esc(v) : "未标注") + "</dd>";
+    metaBox.innerHTML =
+      row("医　家", c.physician) +
+      row("朝　代", c.dynasty) +
+      row("科　别", c.category) +
+      row("证　型", c.syndrome) +
+      row("出　处", c.source) +
+      row("收录时间", TCM.date(c.created_at));
 
     const favBox = document.getElementById("favBox");
     const u = TCM.user();
     if (!u) {
-      favBox.innerHTML = '<a href="/login.html">登录后可收藏与批注</a>';
+      favBox.innerHTML = '<a class="btn btn-ghost btn-block" href="/login.html">登录后可收藏</a>';
       document.getElementById("noteHint").innerHTML = '<a href="/login.html">登录后可写批注</a>';
       return;
     }
 
     const favorited = !!c.favorited;
     favBox.innerHTML = '<button class="btn' + (favorited ? "" : " btn-ghost") + '" id="favBtn" type="button">' +
-      (favorited ? "已收藏 · 点击取消" : "收藏此医案") + "</button>";
+      (favorited ? "已收藏 · 点击取消" : "收藏此医案") + "</button>" +
+      '<a href="/favorites.html" class="sub">查看我的收藏 →</a>';
 
     document.getElementById("favBtn").onclick = async function () {
       this.disabled = true;
@@ -107,8 +168,10 @@
 
   async function loadNotes() {
     const box = document.getElementById("noteList");
+    const count = document.getElementById("noteCount");
     try {
       const rows = await TCM.api("/api/cases/" + id + "/notes");
+      count.textContent = rows.length ? rows.length + " 条" : "";
       if (!rows.length) {
         box.innerHTML = '<div class="empty">暂无批注</div>';
         return;
@@ -120,6 +183,7 @@
         "</div>"
       ).join("");
     } catch (e) {
+      count.textContent = "";
       box.innerHTML = '<div class="empty">' + TCM.esc(e.message) + "</div>";
     }
   }

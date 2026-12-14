@@ -4,36 +4,57 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>登录 · 中医医案文献检索馆</title>
-<link rel="stylesheet" href="/css/style.css">
+<link rel="stylesheet" href="/css/antique.css">
 </head>
 <body>
 <div id="nav"></div>
 
-<div class="auth-wrap">
-  <div class="card">
-    <h1>中医医案文献检索馆</h1>
-    <p class="sub">数据库开发技术实训 · 教学 2 班 · 第 3 组</p>
+<div class="wrap">
+  <div class="auth">
+    <!-- 左：馆介 -->
+    <section class="auth-intro">
+      <div class="seal-lg">医案<br>馆藏</div>
+      <h1>中医医案<br>文献检索馆</h1>
+      <div class="en">RETRIEVAL OF MEDICAL CASE LITERATURE IN TCM</div>
+      <p>
+        整理先秦至民国历代医案原文，以医家辨证思路与方药记录为著录对象，
+        支持按病名、证型、医家、朝代与科别检索。
+      </p>
+      <ul>
+        <li>检索对象是医案原文，命中片段朱色标出</li>
+        <li>登录后可收藏医案、撰写批注</li>
+        <li>浏览医案与全文检索无需登录</li>
+      </ul>
+    </section>
 
-    <div class="tabs">
-      <button id="tabLogin" class="active" type="button">登录</button>
-      <button id="tabReg" type="button">注册</button>
-    </div>
+    <!-- 右：表单 -->
+    <section class="auth-form">
+      <h2 id="formTitle">登入馆藏</h2>
+      <p class="sub" id="formSub">填写用户名与密码，没有账号可切换到注册。</p>
 
-    <div class="msg" id="msg"></div>
+      <div class="tabs">
+        <button id="tabLogin" class="active" type="button">登录</button>
+        <button id="tabReg" type="button">注册</button>
+      </div>
 
-    <label for="username">用户名</label>
-    <input type="text" id="username" autocomplete="username" placeholder="2 个字符以上">
+      <div class="msg" id="msg"></div>
 
-    <label for="password">密码</label>
-    <input type="password" id="password" autocomplete="current-password" placeholder="6 位以上">
+      <div class="field">
+        <label for="username">用户名</label>
+        <input type="text" id="username" autocomplete="username" placeholder="2 个字符以上">
+      </div>
 
-    <div style="margin-top:18px">
-      <button class="btn" id="submitBtn" type="button" style="width:100%">登录</button>
-    </div>
+      <div class="field">
+        <label for="password">密码</label>
+        <input type="password" id="password" autocomplete="current-password" placeholder="6 位以上">
+      </div>
 
-    <p class="sub" style="margin:16px 0 0;text-align:center">
-      收藏与批注需要登录后使用；浏览医案与检索无需登录。
-    </p>
+      <button class="btn btn-block" id="submitBtn" type="button">登录</button>
+
+      <p class="sub" style="margin:16px 0 0;text-align:center">
+        收藏与批注需要登录后使用；浏览医案与检索无需登录。
+      </p>
+    </section>
   </div>
 </div>
 
@@ -44,8 +65,9 @@
   const msg = document.getElementById("msg");
 
   TCM.nav("login");
+  TCM.footer();
 
-  // 已登录就直接进去，避免重复登录
+  // 已登录就直接提示，避免重复登录
   const u = TCM.user();
   if (u) TCM.showMsg(msg, "当前已登录为 " + u.username + "，可直接进入医案台账", "ok");
 
@@ -54,6 +76,10 @@
     document.getElementById("tabLogin").className = next === "login" ? "active" : "";
     document.getElementById("tabReg").className = next === "register" ? "active" : "";
     document.getElementById("submitBtn").textContent = next === "login" ? "登录" : "注册并登录";
+    document.getElementById("formTitle").textContent = next === "login" ? "登入馆藏" : "注册账号";
+    document.getElementById("formSub").textContent = next === "login"
+      ? "填写用户名与密码，没有账号可切换到注册。"
+      : "注册后即可收藏医案、撰写批注，用户名 2 位以上、密码 6 位以上。";
   }
 
   document.getElementById("tabLogin").onclick = () => switchMode("login");

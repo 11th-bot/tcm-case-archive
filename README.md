@@ -33,6 +33,22 @@
 
 ## 启动方式
 
+### 0. 一键启动（推荐）
+
+双击项目根目录的 `start.bat`。脚本按顺序做五件事：
+
+1. 找 Python（找不到会提示，不会一闪而过）
+2. 检查 Flask / PyMySQL / elasticsearch 三个包，缺了自动 `pip install -r requirements.txt`
+3. 检查 MySQL 3306 是否在监听，没起会提示去 `services.msc` 启动
+4. 检查 Elasticsearch 9200，没起就自动拉起 `start-es.bat` 并等到就绪（最多等 80 秒）
+5. 启动 Flask 并自动打开浏览器
+
+停止：双击 `stop.bat`，或直接关掉那个黑窗口。ES 要停的话关掉它自己的最小化窗口。
+
+换电脑时只改 `start.bat` 顶部「可修改区」三行：`PY` 改成你本机 python.exe 路径、`ES_HOME` 改成 elasticsearch 解压目录、`APP_PORT` 改端口。
+
+> 本项目是单端口设计，Flask 同时托管 `frontend/`，所以没有单独的前端启动脚本。
+
 ### 1. 建库与灌数据
 
 ```bash
@@ -59,7 +75,8 @@ cd backend
 python app.py
 ```
 
-浏览器打开 <http://127.0.0.1:5000/>，Flask 同时托管 `frontend/`，不用另起静态服务器。
+浏览器打开 <http://127.0.0.1:5000/>（馆藏首页），Flask 同时托管 `frontend/`，不用另起静态服务器。
+未登录也可浏览与检索；收藏、批注需先登录（右上角「登录 / 注册」）。
 
 ### 4. 建检索索引
 
@@ -70,6 +87,11 @@ curl -X POST http://127.0.0.1:5000/api/sync
 ```
 
 返回 `同步完成：16 条` 即成功。ES 没启动时检索会自动走 MySQL LIKE 降级，页面上会标明 `MySQL 降级匹配`。
+
+> **索引结构改过就必须重建一次。** `es_client.py` 的 `INDEX_MAPPING` 里
+> `physician` / `syndrome` / `source` 各挂了一个分词子字段 `.text`（用于按医家、证型检索）。
+> 老索引没有这个子字段，新代码查它查不到时检索会静默降到 MySQL 模式 —— 表现是页面右上角
+> 显示「MySQL 降级匹配」。点一次「重建索引」即可恢复。
 
 ### 5. 自检
 
@@ -94,8 +116,11 @@ backend/
     stats_service.py     朝代 / 科别统计
   data/cases_seed.json   种子数据（与 sql/seed.sql 保持一致）
 frontend/
-  login.html  cases.html  case_detail.html  search.html  stats.html
-  css/style.css  js/common.js
+  index.html            馆藏首页（根路径 / 指向它）
+  login.html  cases.html  case_detail.html  search.html  stats.html  favorites.html
+  css/antique.css       统一视觉系统：宣纸底 + 赭石主色，按钮/表单/卡片/分页/空态
+  css/style.css         旧主题（墨绿），已无页面引用，仅留作对照
+  js/common.js          顶栏与页脚注入、请求封装、登录态、分页
 sql/
   schema.sql             4 张表 + 索引 + 外键
   seed.sql               16 条种子数据

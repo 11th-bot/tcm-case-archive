@@ -26,11 +26,17 @@ INDEX_MAPPING = {
         "properties": {
             "id":         {"type": "keyword"},
             "title":      {"type": "text", "analyzer": "ik_max_word"},
-            "physician":  {"type": "keyword"},
+            # physician / syndrome / source 既是筛选用的精确值（keyword 主字段），
+            # 又要能被检索框搜到（"张仲景"搜不到等于没做检索），
+            # 所以各带一个分词子字段 .text —— keyword 本身不分词，搜 "仲景" 永远不会命中
+            "physician":  {"type": "keyword",
+                           "fields": {"text": {"type": "text", "analyzer": "ik_max_word"}}},
             "dynasty":    {"type": "keyword"},
             "category":   {"type": "keyword"},
-            "syndrome":   {"type": "keyword"},
-            "source":     {"type": "keyword"},
+            "syndrome":   {"type": "keyword",
+                           "fields": {"text": {"type": "text", "analyzer": "ik_max_word"}}},
+            "source":     {"type": "keyword",
+                           "fields": {"text": {"type": "text", "analyzer": "ik_max_word"}}},
             "content":    {"type": "text", "analyzer": "ik_max_word"},
             # MySQL 的 DATETIME 是 "2026-12-14 09:00:00"，ES 默认只认 ISO8601（带 T），
             # 不显式声明 format 会报 mapper_parsing_exception，整批文档写入失败
