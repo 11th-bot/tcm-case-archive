@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 · 中医医案文献检索馆</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="nav"></div>
+
+<div class="auth-wrap">
+  <div class="card">
+    <h1>中医医案文献检索馆</h1>
+    <p class="sub">数据库开发技术实训 · 教学 2 班 · 第 3 组</p>
+
+    <div class="tabs">
+      <button id="tabLogin" class="active" type="button">登录</button>
+      <button id="tabReg" type="button">注册</button>
+    </div>
+
+    <div class="msg" id="msg"></div>
+
+    <label for="username">用户名</label>
+    <input type="text" id="username" autocomplete="username" placeholder="2 个字符以上">
+
+    <label for="password">密码</label>
+    <input type="password" id="password" autocomplete="current-password" placeholder="6 位以上">
+
+    <div style="margin-top:18px">
+      <button class="btn" id="submitBtn" type="button" style="width:100%">登录</button>
+    </div>
+
+    <p class="sub" style="margin:16px 0 0;text-align:center">
+      收藏与批注需要登录后使用；浏览医案与检索无需登录。
+    </p>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script>
+(function () {
+  let mode = "login";
+  const msg = document.getElementById("msg");
+
+  TCM.nav("login");
+
+  // 已登录就直接进去，避免重复登录
+  const u = TCM.user();
+  if (u) TCM.showMsg(msg, "当前已登录为 " + u.username + "，可直接进入医案台账", "ok");
+
+  function switchMode(next) {
+    mode = next;
+    document.getElementById("tabLogin").className = next === "login" ? "active" : "";
+    document.getElementById("tabReg").className = next === "register" ? "active" : "";
+    document.getElementById("submitBtn").textContent = next === "login" ? "登录" : "注册并登录";
+  }
+
+  document.getElementById("tabLogin").onclick = () => switchMode("login");
+  document.getElementById("tabReg").onclick = () => switchMode("register");
+
+  document.getElementById("submitBtn").onclick = async function () {
+    const username = document.getElementById("username").value.trim();
+    const password = document.getElementById("password").value;
+    if (!username || !password) { TCM.showMsg(msg, "请填写用户名和密码", "error"); return; }
+
+    const btn = this;
+    btn.disabled = true;
+    try {
+      const user = await TCM.api("/api/auth/" + (mode === "login" ? "login" : "register"), {
+        method: "POST",
+        body: JSON.stringify({ username: username, password: password }),
+      });
+      TCM.setUser(user);
+      TCM.showMsg(msg, "登录成功，正在进入…", "ok");
+      setTimeout(() => { location.href = "/cases.html"; }, 400);
+    } catch (e) {
+      TCM.showMsg(msg, e.message, "error");
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  // 回车提交
+  document.getElementById("password").addEventListener("keydown", function (e) {
+    if (e.key === "Enter") document.getElementById("submitBtn").click();
+  });
+})();
+</script>
+</body>
+</html>

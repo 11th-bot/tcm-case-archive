@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>医案台账 · 中医医案文献检索馆</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="nav"></div>
+
+<div class="wrap">
+  <div class="card">
+    <h1>医案台账</h1>
+    <p class="sub">按病名、医家、朝代、科别查阅历代医案；筛选条件与关键词可叠加。</p>
+
+    <div class="toolbar">
+      <div class="grow">
+        <label for="q">关键词</label>
+        <input type="text" id="q" placeholder="病名 / 证型 / 医家 / 原文片段">
+      </div>
+      <div>
+        <label for="dynasty">朝代</label>
+        <select id="dynasty">
+          <option value="">全部</option>
+          <option>汉</option><option>唐</option><option>宋</option>
+          <option>金</option><option>元</option><option>明</option><option>清</option>
+        </select>
+      </div>
+      <div>
+        <label for="category">科别</label>
+        <select id="category">
+          <option value="">全部</option>
+          <option>内科</option><option>妇科</option><option>儿科</option><option>外科</option>
+        </select>
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <button class="btn" id="searchBtn" type="button">查询</button>
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <button class="btn btn-ghost" id="toggleForm" type="button">新增医案</button>
+      </div>
+    </div>
+
+    <div class="msg" id="msg"></div>
+
+    <!-- 新增表单，默认收起 -->
+    <div id="formBox" style="display:none;border-top:1px dashed var(--line);margin-top:16px;padding-top:16px">
+      <h2 style="margin-top:0">录入新医案</h2>
+      <div class="toolbar">
+        <div class="grow">
+          <label for="f_title">病名 / 医案名 <span style="color:var(--accent)">*</span></label>
+          <input type="text" id="f_title" placeholder="如：肝郁脾虚 逍遥散证">
+        </div>
+        <div class="grow">
+          <label for="f_physician">医家</label>
+          <input type="text" id="f_physician" placeholder="如：叶天士">
+        </div>
+      </div>
+      <div class="toolbar" style="margin-top:4px">
+        <div class="grow">
+          <label for="f_dynasty">朝代</label>
+          <input type="text" id="f_dynasty" placeholder="汉 / 唐 / 宋 / 金 / 元 / 明 / 清">
+        </div>
+        <div class="grow">
+          <label for="f_category">科别</label>
+          <input type="text" id="f_category" placeholder="内科 / 妇科 / 儿科 / 外科">
+        </div>
+        <div class="grow">
+          <label for="f_syndrome">证型</label>
+          <input type="text" id="f_syndrome" placeholder="如：肝郁脾虚">
+        </div>
+      </div>
+      <label for="f_source">出处</label>
+      <input type="text" id="f_source" placeholder="如：《临证指南医案》">
+
+      <label for="f_content">医案原文 <span style="color:var(--accent)">*</span></label>
+      <textarea id="f_content" rows="6" placeholder="录入患者情况、症状、脉舌、辨治与处方"></textarea>
+
+      <div style="margin-top:14px">
+        <button class="btn" id="saveBtn" type="button">保存</button>
+        <button class="btn btn-ghost" id="cancelBtn" type="button">取消</button>
+      </div>
+    </div>
+
+    <div id="list" style="margin-top:18px"></div>
+    <div class="pager" id="pager"></div>
+    <div class="pager-info" id="pagerInfo"></div>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script>
+(function () {
+  TCM.nav("cases");
+  const SIZE = 8;
+  let page = 1;
+
+  const qBox = document.getElementById("q");
+  const dBox = document.getElementById("dynasty");
+  const cBox = document.getElementById("category");
+  const msg = document.getElementById("msg");
+  const list = document.getElementById("list");
+
+  async function load(p) {
+    page = p || 1;
+    list.innerHTML = '<div class="empty">加载中…</div>';
+    try {
+      const params = new URLSearchParams({
+        q: qBox.value.trim(), dynasty: dBox.value, category: cBox.value,
+        page: String(page), size: String(SIZE),
+      });
+      const data = await TCM.api("/api/cases?" + params.toString());
+      render(data);
+    } catch (e) {
+      list.innerHTML = '<div class="empty">' + TCM.esc(e.message) + "</div>";
+      TCM.pager("pager", "pagerInfo", 0, SIZE, 1, load);
+    }
+  }
+
+  function render(data) {
+    const items = data.items || [];
+    if (!items.length) {
+      list.innerHTML = '<div class="empty">没有符合条件的医案</div>';
+    } else {
+      list.innerHTML = items.map(it => {
+        const tags =
+          (it.category ? '<span class="tag">' + TCM.esc(it.category) + "</span>" : "") +
+          (it.dynasty ? '<span class="tag gray">' + TCM.esc(it.dynasty) + "</span>" : "") +
+          (it.physician ? '<span class="tag gray">' + TCM.esc(it.physician) + "</span>" : "") +
+          (it.syndrome ? '<span class="tag gray">' + TCM.esc(it.syndrome) + "</span>" : "");
+        return '<div class="case-item">' +
+          '<h3><a href="/case_detail.html?id=' + it.id + '">' + TCM.esc(it.title) + "</a></h3>" +
+          "<div>" + tags + "</div>" +
+          '<p class="brief">' + TCM.esc(it.brief) + "…</p>" +
+          "</div>";
+      }).join("");
+    }
+    TCM.pager("pager", "pagerInfo", data.total, data.size || SIZE, data.page || page, load);
+  }
+
+  /* 新增表单 */
+  const formBox = document.getElementById("formBox");
+  document.getElementById("toggleForm").onclick = function () {
+    const show = formBox.style.display === "none";
+    formBox.style.display = show ? "block" : "none";
+    this.textContent = show ? "收起" : "新增医案";
+  };
+  document.getElementById("cancelBtn").onclick = () => {
+    formBox.style.display = "none";
+    document.getElementById("toggleForm").textContent = "新增医案";
+  };
+
+  document.getElementById("saveBtn").onclick = async function () {
+    const body = {
+      title: document.getElementById("f_title").value.trim(),
+      physician: document.getElementById("f_physician").value.trim(),
+      dynasty: document.getElementById("f_dynasty").value.trim(),
+      category: document.getElementById("f_category").value.trim(),
+      syndrome: document.getElementById("f_syndrome").value.trim(),
+      source: document.getElementById("f_source").value.trim(),
+      content: document.getElementById("f_content").value.trim(),
+    };
+    if (!body.title || !body.content) {
+      TCM.showMsg(msg, "病名和医案原文不能为空", "error");
+      return;
+    }
+    this.disabled = true;
+    try {
+      await TCM.api("/api/cases", { method: "POST", body: JSON.stringify(body) });
+      TCM.showMsg(msg, "新增成功。检索索引需在「知识检索」页点一次同步才会包含新数据。", "ok");
+      ["f_title", "f_physician", "f_dynasty", "f_category", "f_syndrome", "f_source", "f_content"]
+        .forEach(id => { document.getElementById(id).value = ""; });
+      formBox.style.display = "none";
+      document.getElementById("toggleForm").textContent = "新增医案";
+      load(1);
+    } catch (e) {
+      TCM.showMsg(msg, e.message, "error");
+    } finally {
+      this.disabled = false;
+    }
+  };
+
+  document.getElementById("searchBtn").onclick = () => load(1);
+  qBox.addEventListener("keydown", e => { if (e.key === "Enter") load(1); });
+
+  load(1);
+})();
+</script>
+</body>
+</html>

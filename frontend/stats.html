@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数据看板 · 中医医案文献检索馆</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="nav"></div>
+
+<div class="wrap">
+  <div class="card">
+    <h1>数据看板</h1>
+    <p class="sub">按朝代与科别统计馆藏医案数量，用于观察文献的时间分布与门类构成。</p>
+
+    <div class="msg" id="msg"></div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <h2>各朝代医案数量</h2>
+    <div id="byDynasty"><div class="empty">加载中…</div></div>
+
+    <h2>各科别医案数量</h2>
+    <div id="byCategory"><div class="empty">加载中…</div></div>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script>
+(function () {
+  TCM.nav("stats");
+
+  function bars(hostId, buckets, total, accent) {
+    const host = document.getElementById(hostId);
+    if (!buckets.length) { host.innerHTML = '<div class="empty">暂无数据</div>'; return; }
+    const max = Math.max.apply(null, buckets.map(b => b.count));
+    host.innerHTML = buckets.map(b => {
+      const pct = max ? Math.round(b.count / max * 100) : 0;
+      const share = total ? Math.round(b.count / total * 100) : 0;
+      return '<div class="bar-row">' +
+        '<div class="bar-head"><span>' + TCM.esc(b.name) + "</span>" +
+        "<span>" + b.count + " 条 · " + share + "%</span></div>" +
+        '<div class="bar-track"><div class="bar-fill' + (accent ? " accent" : "") +
+        '" style="width:' + pct + '%"></div></div>' +
+        "</div>";
+    }).join("");
+  }
+
+  async function load() {
+    try {
+      const [ov, dy, ca] = await Promise.all([
+        TCM.api("/api/stats/overview"),
+        TCM.api("/api/stats/dynasty"),
+        TCM.api("/api/stats/category"),
+      ]);
+
+      document.getElementById("kpis").innerHTML =
+        '<div class="kpi"><div class="n">' + ov.cases + '</div><div class="t">馆藏医案</div></div>' +
+        '<div class="kpi"><div class="n">' + ov.physicians + '</div><div class="t">涉及医家</div></div>' +
+        '<div class="kpi"><div class="n">' + ov.dynasties + '</div><div class="t">覆盖朝代</div></div>';
+
+      bars("byDynasty", dy.buckets, dy.total, false);
+      bars("byCategory", ca.buckets, ca.total, true);
+    } catch (e) {
+      document.getElementById("byDynasty").innerHTML =
+        '<div class="empty">' + TCM.esc(e.message) + "</div>";
+      document.getElementById("byCategory").innerHTML =
+        '<div class="empty">请确认 MySQL 已启动、schema.sql 与 seed.sql 已执行</div>';
+    }
+  }
+
+  load();
+})();
+</script>
+</body>
+</html>

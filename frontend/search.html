@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知识检索 · 中医医案文献检索馆</title>
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<div id="nav"></div>
+
+<div class="wrap">
+  <div class="card">
+    <h1>知识检索</h1>
+    <p class="sub">检索对象是医案<strong>原文</strong>，命中片段以红字标出。支持多关键词（空格分隔，按 AND 处理）与朝代、科别筛选。</p>
+
+    <div class="toolbar">
+      <div class="grow">
+        <label for="q">检索词</label>
+        <input type="text" id="q" placeholder="如：肝郁脾虚 / 逍遥散 / 潮热盗汗">
+      </div>
+      <div>
+        <label for="dynasty">朝代</label>
+        <select id="dynasty">
+          <option value="">全部</option>
+          <option>汉</option><option>唐</option><option>宋</option>
+          <option>金</option><option>元</option><option>明</option><option>清</option>
+        </select>
+      </div>
+      <div>
+        <label for="category">科别</label>
+        <select id="category">
+          <option value="">全部</option>
+          <option>内科</option><option>妇科</option><option>儿科</option><option>外科</option>
+        </select>
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <button class="btn" id="searchBtn" type="button">检索</button>
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <button class="btn btn-ghost" id="syncBtn" type="button" title="把医案数据重新灌入 ES 索引">重建索引</button>
+      </div>
+    </div>
+
+    <div class="msg" id="msg"></div>
+    <div id="meta" class="sub" style="margin:14px 0 0"></div>
+    <div id="list"></div>
+    <div class="pager" id="pager"></div>
+    <div class="pager-info" id="pagerInfo"></div>
+  </div>
+</div>
+
+<script src="/js/common.js"></script>
+<script>
+(function () {
+  TCM.nav("search");
+  const SIZE = 5;
+  let page = 1;
+
+  const qBox = document.getElementById("q");
+  const dBox = document.getElementById("dynasty");
+  const cBox = document.getElementById("category");
+  const msg = document.getElementById("msg");
+  const meta = document.getElementById("meta");
+  const list = document.getElementById("list");
+
+  async function search(p) {
+    page = p || 1;
+    list.innerHTML = '<div class="empty">检索中…</div>';
+    try {
+      const params = new URLSearchParams({
+        q: qBox.value.trim(), dynasty: dBox.value, category: cBox.value,
+        page: String(page), size: String(SIZE),
+      });
+      const data = await TCM.api("/api/search?" + params.toString());
+      render(data);
+    } catch (e) {
+      list.innerHTML = '<div class="empty">' + TCM.esc(e.message) + "</div>";
+      meta.textContent = "";
+      TCM.pager("pager", "pagerInfo", 0, SIZE, 1, search);
+    }
+  }
+
+  function render(data) {
+    const engine = data.engine === "elasticsearch"
+      ? "Elasticsearch · ik_max_word 分词"
+      : "MySQL 降级匹配（ES 未连接，仅做 LIKE 匹配）";
+    meta.innerHTML = "找到 <strong>" + data.total + "</strong> 条 &nbsp;·&nbsp; " + TCM.esc(engine);
+
+    const items = data.items || [];
+    if (!items.length) {
+      list.innerHTML = '<div class="empty">没有命中任何医案</div>';
+    } else {
+      list.innerHTML = items.map(it => {
+        // highlight_* 是后端拼好的 HTML（含 <em class="hl">），不能再转义；
+        // 没有高亮时退回转义后的原文，避免把标签当文本显示
+        const title = it.highlight_title || TCM.esc(it.title);
+        const snippet = it.highlight_content || TCM.esc(String(it.content || "").slice(0, 150));
+        const tags =
+          (it.category ? '<span class="tag">' + TCM.esc(it.category) + "</span>" : "") +
+          (it.dynasty ? '<span class="tag gray">' + TCM.esc(it.dynasty) + "</span>" : "") +
+          (it.physician ? '<span class="tag gray">' + TCM.esc(it.physician) + "</span>" : "");
+        return '<div class="case-item">' +
+          '<h3><a href="/case_detail.html?id=' + it.id + '">' + title + "</a></h3>" +
+          "<div>" + tags + "</div>" +
+          '<p class="brief">' + snippet + "…</p>" +
+          "</div>";
+      }).join("");
+    }
+    TCM.pager("pager", "pagerInfo", data.total, data.size || SIZE, data.page || page, search);
+  }
+
+  document.getElementById("searchBtn").onclick = () => search(1);
+  qBox.addEventListener("keydown", e => { if (e.key === "Enter") search(1); });
+
+  document.getElementById("syncBtn").onclick = async function () {
+    this.disabled = true;
+    TCM.showMsg(msg, "正在重建索引…", "ok");
+    try {
+      await TCM.api("/api/sync", { method: "POST" });
+      TCM.showMsg(msg, "索引已重建，可以检索了", "ok");
+    } catch (e) {
+      TCM.showMsg(msg, e.message, "error");
+    } finally {
+      this.disabled = false;
+    }
+  };
+
+  // 支持从台账页带词跳过来：/search.html?q=xxx
+  qBox.value = TCM.qs("q");
+  if (qBox.value) search(1);
+})();
+</script>
+</body>
+</html>

@@ -33,11 +33,80 @@
 
 ## 启动方式
 
-（待补充：数据库建表与初始化、后端启动命令、前端访问地址）
+### 1. 建库与灌数据
+
+```bash
+mysql -u root -p < sql/schema.sql
+mysql -u root -p < sql/seed.sql
+```
+
+`seed.sql` 末尾自检查询应输出 16 条。
+
+### 2. 改数据库密码
+
+`backend/config.py` 第 20 行左近，把 `TCM_DB_PASSWORD` 的默认值改成你本机的 MySQL 密码。
+演示机上也可以用环境变量，避免把密码写进仓库：
+
+```bash
+set TCM_DB_PASSWORD=你的密码
+```
+
+### 3. 装依赖并启动
+
+```bash
+pip install -r requirements.txt
+cd backend
+python app.py
+```
+
+浏览器打开 <http://127.0.0.1:5000/>，Flask 同时托管 `frontend/`，不用另起静态服务器。
+
+### 4. 建检索索引
+
+Elasticsearch 需先单独启动（7.17.x + analysis-ik 插件）。启动后在「知识检索」页点 **重建索引**，或：
+
+```bash
+curl -X POST http://127.0.0.1:5000/api/sync
+```
+
+返回 `同步完成：16 条` 即成功。ES 没启动时检索会自动走 MySQL LIKE 降级，页面上会标明 `MySQL 降级匹配`。
+
+### 5. 自检
+
+```bash
+curl http://127.0.0.1:5000/api/health
+```
+
+`mysql` 与 `elasticsearch` 都应为 `true`。
 
 ## 项目结构
 
-（待补充）
+```
+backend/
+  app.py                 路由与统一响应、异常转 JSON
+  config.py              MySQL / ES / 服务端口配置
+  db.py                  MySQL 访问层（query / query_one / execute）
+  es_client.py           ES 客户端、INDEX_MAPPING、bulk 写入
+  services/
+    auth_service.py      注册、登录（密码哈希）
+    case_service.py      医案增查、收藏、批注
+    search_service.py    索引同步、原文全文检索与高亮
+    stats_service.py     朝代 / 科别统计
+  data/cases_seed.json   种子数据（与 sql/seed.sql 保持一致）
+frontend/
+  login.html  cases.html  case_detail.html  search.html  stats.html
+  css/style.css  js/common.js
+sql/
+  schema.sql             4 张表 + 索引 + 外键
+  seed.sql               16 条种子数据
+docs/
+  api.md                 接口清单与返回示例
+requirements.txt
+```
+
+## 接口文档
+
+见 `docs/api.md`。所有接口统一返回 `{code, message, data}`，`code=0` 为成功。
 
 ---
 

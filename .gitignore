@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+env/
+
+# 环境与密钥
+.env
+.env.local
+config.local.py
+# 本机数据库密码，每人自己从 config.example.py 复制，不进仓库
+backend/config.py
+
+# 运行时产物
+*.log
+logs/
+data/*.local.json
+*.sqlite3
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
