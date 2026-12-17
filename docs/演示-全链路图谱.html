@@ -74,6 +74,9 @@ body::before {
   background: linear-gradient(180deg, #e8b664, #cd9440); color: #1b130a;
   font-weight: 700; box-shadow: 0 2px 12px rgba(210, 150, 70, .35);
 }
+.tab.tab-fast { color: var(--gold-hi); border-color: rgba(224, 169, 85, .45); background: rgba(224, 169, 85, .08); }
+.tab.tab-fast i { opacity: .95; }
+.tab.tab-fast.active { border-color: transparent; background: linear-gradient(180deg, #f6cd84, #d99f47); }
 
 /* ---------------- 图谱区 ---------------- */
 .map { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 8px 20px 0; }
@@ -507,7 +510,7 @@ const SVCS_ALL = SVCS.map(n => n.id);
 const STORES_ALL = STORES.map(n => n.id);
 
 /* =========================================================
-   2. 讲解脚本：10 段链路 / 41 步
+   2. 讲解脚本：10 段链路 / 41 步（2.5 在此基础上追加 12 步「6 分钟速讲」）
       edges = 这一步点亮的调用链；nodes = 没有连线也要聚焦的节点
       sub = 存储卡片里要点亮的小标签
    ========================================================= */
@@ -1086,6 +1089,50 @@ ORDER BY count DESC`,
 ];
 
 /* =========================================================
+   2.5 六分钟速讲：从上面 41 步里挑 12 步，口播稿按 6 分钟重写
+       每步 t = 建议秒数（自动播放按它翻步），w = 时间段 + 看点
+       来源下标按「未插入速讲前」的 FLOWS 顺序：0 总览 / 2 检索 / 4 新增 /
+       5 编辑删除 / 6 登录 / 8 重建索引 / 9 看板
+   ========================================================= */
+const FAST_FLOW = (function () {
+  // [来源链路, 来源步骤, 短名, 时间段与看点, 秒数, 口播稿（可照念）]
+  const SRC = [
+    [0, 0, "总览·前端层", "0:00–0:23 · 前端层 · common.js TCM.api()", 23,
+     "我们组做的是中医医案文献检索馆。前端七张纯静态页面由 Flask 托管，所有请求都走 common.js 的 TCM.api()：自动带身份头、统一解包返回体。"],
+    [0, 1, "总览·接口层", "0:23–0:55 · 接口层 · backend/app.py", 32,
+     "第二层 app.py 十七个 /api 路由都很薄：取参数、调 service、包成统一的 code、message、data。异常也在这里统一转 JSON——参数错 400、查不到 404、库挂了 503，前端永远拿到一句中文提示。"],
+    [0, 2, "总览·服务层", "0:55–1:17 · 服务层 · backend/services/", 22,
+     "第三层四个 service：auth 管注册登录和密码哈希，case 管医案增删改查、收藏批注，search 管检索、高亮和索引同步，stats 管看板统计。"],
+    [0, 3, "总览·存储层", "1:17–1:43 · 存储层 · MySQL + Elasticsearch", 26,
+     "最底下两套存储：MySQL 四张表存全量，靠外键和唯一索引保一致；Elasticsearch 存同一份医案的可检索副本，负责分词、相关度、高亮和聚合，靠代码同步。下面跟一次检索请求走一遍。"],
+    [2, 0, "检索·发起检索", "1:43–2:02 · 检索页 · frontend/search.html", 19,
+     "检索页输入「仲景」回车，run() 把关键词、朝代、科别、页码拼成查询串，发 GET /api/search；翻页和点筛选走的都是它。"],
+    [2, 2, "检索·构造查询", "2:02–2:32 · search_service · ES 查询体", 30,
+     "search_service 按空格拆词，每词一个 multi_match、operator 设为 and，八个字段带权重——题名三倍、医家证型两倍；朝代、科别走 filter 精确匹配不打分，只点筛选不输词也能浏览。"],
+    [2, 3, "检索·分词高亮", "2:32–3:11 · es_client · ngram 与高亮", 39,
+     "这里有个坑：ik 把「张仲景」当成一个词，搜「仲景」永远零条；所以给 physician 挂了 2 字滑窗的 ngram 子字段，张仲景切成张仲、仲景，就能命中，实测四条。高亮不用 em 标签直接拼，而是用私用区字符做标记，回来先整体转义、再把标记换回标签——原文写什么脚本都不会执行。"],
+    [4, 2, "新增·单条写ES", "3:11–3:42 · 新增 · 落 MySQL 后单条写 ES", 31,
+     "再看写。新增医案走 POST /api/cases，服务层先做长度校验，超长直接 400 指明字段，不让 MySQL 报 1406 变 503；落库后路由紧接着单条写入 ES 并 refresh，新医案马上能搜到，不用手动重建。"],
+    [5, 4, "编辑删除·同步删除", "3:42–4:14 · 删除 · 外键级联 + 删 ES 文档", 32,
+     "编辑是 PUT 整条覆盖，再按同一个 id 覆盖 ES 文档；删除时收藏和批注靠外键级联跟着删，但 ES 不归 MySQL 管，必须显式调 delete_case_index，否则检索页搜得到、点进去却 404。两个接口都要求登录。"],
+    [8, 3, "重建索引·对比旧实现", "4:14–4:44 · 重建索引 · staging → 别名切换", 30,
+     "重建索引是运维兜底。旧实现先删再建，bulk 中途失败检索就全空；现在先建带时间戳的临时索引，全量写入、校验条数，成功后才把别名 tcm_cases 切过去、再删旧索引——任何一步失败只清临时索引，线上检索不受影响。"],
+    [9, 1, "看板·统一聚合", "4:44–5:17 · 看板 · ES 聚合 / MySQL 兜底", 33,
+     "看板同一套 service：总览用 cardinality 数医家和朝代，分布用 terms 聚合按桶返回，ES 挂了打日志退回 MySQL 的 GROUP BY。现在六十条医案、三十二位医家、七个朝代，内、妇、儿、外是三十四、十二、八、六条。"],
+    [6, 2, "登录·携带登录态", "5:17–5:51 · 登录态 · app.py X-User-Id（收尾）", 34,
+     "最后主动交代两点：登录态用的是明文 X-User-Id 请求头，是教学简化、可以伪造，正式项目要换 JWT 或 session，这点在 README 已知限制里写明；另外 ES 一挂就降级 MySQL 并打日志，有冒烟测试兜底。汇报到这里，谢谢。"],
+  ];
+  return {
+    fast: true,
+    tab: '6 分钟速讲',
+    title: '6 分钟速讲 · 主线 12 步 · 合计 5 分 51 秒（按「自动播放」或 → 跟着念）',
+    steps: SRC.map(r => Object.assign({}, FLOWS[r[0]].steps[r[1]],
+      { s: r[2], w: r[3], t: r[4], text: r[5] })),
+  };
+})();
+FLOWS.unshift(FAST_FLOW);   // 放第一个标签；findStepOfNode 会跳过速讲和「总览」
+
+/* =========================================================
    3. DOM 渲染：四列节点
    ========================================================= */
 const $ = s => document.querySelector(s);
@@ -1226,8 +1273,8 @@ const elBar = $('#progressBar');
 
 function renderTabs() {
   elTabs.innerHTML = FLOWS.map((f, i) =>
-    '<button class="tab' + (i === flowIdx ? ' active' : '') + '" type="button" data-flow="' + i + '">' +
-      '<i>' + String(i).padStart(2, '0') + '</i>' + f.tab + '</button>').join('');
+    '<button class="tab' + (i === flowIdx ? ' active' : '') + (f.fast ? ' tab-fast' : '') + '" type="button" data-flow="' + i + '">' +
+      '<i>' + (f.fast ? '★' : String(i).padStart(2, '0')) + '</i>' + f.tab + '</button>').join('');
   elTabs.querySelectorAll('.tab').forEach(b => {
     b.onclick = () => selectFlow(Number(b.dataset.flow));
   });
@@ -1301,7 +1348,7 @@ function applyStep(idx, instant) {
   // 文案与代码
   elTitle.textContent = flow.title;
   elWhere.textContent = step.w;
-  elCounter.textContent = '步骤 ' + (idx + 1) + ' / ' + flow.steps.length;
+  elCounter.textContent = '步骤 ' + (idx + 1) + ' / ' + flow.steps.length + (step.t ? ' · 建议 ' + step.t + ' 秒' : '');
   elText.textContent = step.text;
   elFile.textContent = step.file;
   elLang.textContent = step.lang;
@@ -1316,8 +1363,8 @@ function applyStep(idx, instant) {
   elPrev.disabled = idx === 0;
   elNext.disabled = idx === flow.steps.length - 1;
 
-  // 自动播放时长：按讲解文字长度估算
-  stepDur = Math.max(4800, Math.min(12000, (step.text.length + (step.code || '').length * 0.35) * 52));
+  // 自动播放时长：速讲步骤直接用脚本标的秒数；其余按讲解文字长度估算
+  stepDur = step.t ? step.t * 1000 : Math.max(4800, Math.min(12000, (step.text.length + (step.code || '').length * 0.35) * 52));
   stepStart = performance.now();
   elBar.style.width = '0%';
 
@@ -1384,8 +1431,10 @@ document.addEventListener('keydown', e => {
 /* 节点点击：跳到第一个用到它的步骤（跳过“总览”，因为总览涵盖所有节点） */
 function findStepOfNode(id) {
   // /api/health 不在业务链路里，点它就落到「总览 · 接口层」那一步
-  if (id === 'a-health') return { f: 0, s: 1 };
-  for (let i = 1; i < FLOWS.length; i++) {
+  if (id === 'a-health') return { f: FLOWS.findIndex(f => f.tab === '总览'), s: 1 };
+  // 速讲和总览都是汇总视角（节点/连线覆盖全部），不作跳转目标
+  for (let i = 0; i < FLOWS.length; i++) {
+    if (FLOWS[i].fast || FLOWS[i].tab === '总览') continue;
     for (let j = 0; j < FLOWS[i].steps.length; j++) {
       const st = FLOWS[i].steps[j];
       const used = (st.nodes || []).includes(id) ||
