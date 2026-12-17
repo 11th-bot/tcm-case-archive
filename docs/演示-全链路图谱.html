@@ -1,0 +1,1474 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中医医案文献检索馆 · 前后端全链路图谱</title>
+<style>
+/* =========================================================
+   演示用全链路图谱 · 单文件离线可用
+   左侧四列 = 四层架构，连线 = 真实调用关系，底部 = 讲解词 + 代码
+   ========================================================= */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg: #100d0a;
+  --card: #1e1913;
+  --card2: #241d15;
+  --line: rgba(214, 180, 128, .16);
+  --line2: rgba(214, 180, 128, .34);
+  --ink: #efe6d6;
+  --mute: #a1937c;
+  --faint: #7d715f;
+  --gold: #e0a955;
+  --gold-hi: #f6cd84;
+  --c-page: #e0a955;
+  --c-api: #e07a5f;
+  --c-svc: #63b0a6;
+  --c-store: #8fb97c;
+  --mono: "Cascadia Mono", "JetBrains Mono", Consolas, "Courier New", monospace;
+  --serif: "Noto Serif SC", "Source Han Serif SC", "Songti SC", SimSun, serif;
+  --sans: "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "Hiragino Sans GB", sans-serif;
+}
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased;
+}
+body::before {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background:
+    radial-gradient(1000px 520px at 10% -8%, rgba(214, 160, 80, .14), transparent 62%),
+    radial-gradient(900px 520px at 96% 108%, rgba(80, 150, 150, .09), transparent 62%),
+    radial-gradient(rgba(230, 190, 130, .05) 1px, transparent 1px);
+  background-size: auto, auto, 26px 26px;
+}
+.app { position: relative; z-index: 1; height: 100vh; display: flex; flex-direction: column; }
+
+/* ---------------- 顶栏 ---------------- */
+.top {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 18px;
+  padding: 9px 20px; border-bottom: 1px solid var(--line);
+  background: rgba(16, 13, 10, .72);
+}
+.brand { display: flex; align-items: center; gap: 10px; flex: 0 0 auto; }
+.seal {
+  width: 36px; height: 36px; border-radius: 6px; flex: 0 0 36px;
+  background: linear-gradient(160deg, #b23a32, #8c2620);
+  color: #f8e3bd; font-size: 10px; line-height: 1.12; text-align: center;
+  display: flex; align-items: center; justify-content: center;
+  font-family: "KaiTi", "STKaiti", var(--serif); letter-spacing: 1px;
+  box-shadow: inset 0 0 0 1px rgba(255, 220, 170, .35), 0 2px 8px rgba(0, 0, 0, .4);
+}
+.brand h1 { font-size: 16.5px; font-weight: 700; letter-spacing: .5px; font-family: var(--serif); white-space: nowrap; }
+.brand p { font-size: 11px; color: var(--mute); margin-top: 2px; white-space: nowrap; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; justify-content: flex-end; }
+.tab {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4.5px 9px;
+  border-radius: 999px; border: 1px solid transparent; background: transparent;
+  color: var(--mute); font-size: 12px; cursor: pointer; font-family: inherit;
+  white-space: nowrap; transition: all .2s;
+}
+.tab i { font-style: normal; font-family: var(--mono); font-size: 9.5px; opacity: .6; }
+.tab:hover { background: rgba(224, 169, 85, .09); color: var(--ink); }
+.tab.active {
+  background: linear-gradient(180deg, #e8b664, #cd9440); color: #1b130a;
+  font-weight: 700; box-shadow: 0 2px 12px rgba(210, 150, 70, .35);
+}
+
+/* ---------------- 图谱区 ---------------- */
+.map { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 8px 20px 0; }
+.map-head { flex: 0 0 auto; display: flex; align-items: center; gap: 14px; padding: 0 4px 7px; }
+.flow-title {
+  font-size: 13.5px; font-weight: 600; color: #f3d7a4; letter-spacing: .3px;
+  display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.flow-title::before {
+  content: ""; flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--gold); box-shadow: 0 0 8px var(--gold);
+}
+.map-meta { margin-left: auto; display: flex; align-items: center; gap: 14px; flex: 0 0 auto; }
+.legend { display: flex; gap: 10px; font-size: 10.5px; color: var(--faint); white-space: nowrap; }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend b { width: 7px; height: 7px; border-radius: 2px; display: inline-block; }
+.lg-page { background: var(--c-page); } .lg-api { background: var(--c-api); }
+.lg-svc { background: var(--c-svc); } .lg-store { background: var(--c-store); }
+.hint { font-size: 10.5px; color: var(--faint); white-space: nowrap; }
+.hint kbd {
+  font-family: var(--mono); font-size: 10px; border: 1px solid var(--line);
+  border-radius: 3px; padding: 0 4px; color: var(--mute); background: rgba(255, 255, 255, .03);
+}
+
+.cols-scroll {
+  flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: 4px;
+  scrollbar-width: thin; scrollbar-color: rgba(214, 170, 110, .25) transparent;
+}
+.cols-scroll::-webkit-scrollbar, pre::-webkit-scrollbar, .rail::-webkit-scrollbar,
+.narr::-webkit-scrollbar { width: 6px; height: 6px; }
+.cols-scroll::-webkit-scrollbar-thumb, pre::-webkit-scrollbar-thumb,
+.rail::-webkit-scrollbar-thumb, .narr::-webkit-scrollbar-thumb {
+  background: rgba(214, 170, 110, .22); border-radius: 3px;
+}
+.cols {
+  position: relative; display: grid; min-height: 100%;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) minmax(0, 1.1fr) minmax(0, 1.2fr);
+  column-gap: 42px; padding: 2px 4px 8px;
+}
+.col { position: relative; z-index: 1; display: flex; flex-direction: column; min-width: 0; }
+.col-h {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 3px 2px 7px;
+  font-size: 11.5px; font-weight: 700; letter-spacing: 1px; color: #bfae93; white-space: nowrap;
+  transition: opacity .3s;
+}
+.cols.scene .col-h { opacity: .72; }
+.col-h > i { width: 8px; height: 8px; border-radius: 2px; flex: 0 0 8px; }
+.col-h small { font-weight: 400; letter-spacing: 0; font-size: 10.5px; color: var(--faint); font-family: var(--mono); }
+.col[data-layer="page"] .col-h > i { background: var(--c-page); }
+.col[data-layer="api"] .col-h > i { background: var(--c-api); }
+.col[data-layer="svc"] .col-h > i { background: var(--c-svc); }
+.col[data-layer="store"] .col-h > i { background: var(--c-store); }
+.nodes { display: flex; flex-direction: column; gap: 3px; flex: 1 1 auto; justify-content: center; }
+.col-note {
+  flex: 0 0 auto; margin-top: 8px; font-size: 10.5px; line-height: 1.55; color: var(--faint);
+  border: 1px dashed var(--line); border-radius: 7px; padding: 5px 8px;
+}
+
+/* ---------------- 节点 ---------------- */
+.node {
+  position: relative; border: 1px solid var(--line); border-radius: 8px;
+  background: linear-gradient(180deg, rgba(40, 33, 24, .92), rgba(28, 23, 17, .92));
+  cursor: pointer; user-select: none;
+  transition: opacity .3s, border-color .3s, box-shadow .3s, transform .2s, filter .3s, background .3s;
+  animation: nodeIn .45s ease backwards; animation-delay: var(--d, 0s);
+}
+/* 入场只动 transform 不动 opacity：万一浏览器冻结动画，节点也不会整片消失 */
+@keyframes nodeIn { from { transform: translateY(7px); } to { transform: none; } }
+.node:hover { border-color: var(--line2); }
+.cols.scene .node { opacity: .26; filter: saturate(.4); }
+.cols.scene .node.lit { opacity: .9; filter: none; }
+.cols.scene .node.active {
+  opacity: 1; filter: none; border-color: rgba(246, 201, 130, .78);
+  background: linear-gradient(180deg, rgba(64, 48, 28, .97), rgba(40, 31, 20, .97));
+  box-shadow: 0 0 0 1px rgba(246, 201, 130, .22), 0 0 22px rgba(226, 170, 80, .24);
+}
+
+/* 页面节点 */
+.node.page { display: flex; align-items: center; gap: 9px; padding: 6px 10px; border-left: 3px solid var(--c-page); }
+.glyph {
+  width: 25px; height: 25px; flex: 0 0 25px; border-radius: 6px;
+  background: rgba(224, 169, 85, .12); border: 1px solid rgba(224, 169, 85, .26);
+  color: #f0c47e; font-size: 12.5px; font-weight: 700;
+  display: flex; align-items: center; justify-content: center; font-family: var(--serif);
+}
+.node.page b { display: block; font-size: 12.5px; font-weight: 700; color: #f1e7d3; line-height: 1.3; }
+.node.page small {
+  display: block; font-size: 10.5px; color: var(--faint);
+  font-family: var(--mono); margin-top: 1px; line-height: 1.25;
+}
+
+/* 接口节点 */
+.node.api {
+  display: flex; align-items: center; gap: 8px; padding: 2px 8px 2px 7px;
+  border-left: 3px solid var(--c-api); border-radius: 6px; min-height: 22px;
+}
+.method {
+  flex: 0 0 41px; text-align: center; font-size: 9px; font-weight: 800; letter-spacing: .4px;
+  padding: 1.5px 0; border-radius: 4px; font-family: var(--mono);
+}
+.m-get { color: #8fd0a8; background: rgba(111, 176, 138, .14); border: 1px solid rgba(111, 176, 138, .3); }
+.m-post { color: #f0c27e; background: rgba(217, 160, 90, .14); border: 1px solid rgba(217, 160, 90, .3); }
+.m-put { color: #9cc5ea; background: rgba(111, 168, 214, .14); border: 1px solid rgba(111, 168, 214, .3); }
+.m-del { color: #f09a86; background: rgba(208, 106, 90, .14); border: 1px solid rgba(208, 106, 90, .3); }
+.api-path {
+  font-family: var(--mono); font-size: 11.5px; color: #e6d8bf;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* 服务节点 */
+.node.svc { padding: 7px 10px 8px; border-left: 3px solid var(--c-svc); }
+.svc-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.node.svc b { font-size: 12.5px; font-family: var(--mono); color: #bfe3dc; font-weight: 700; }
+.node.svc em { font-style: normal; font-size: 10px; color: var(--faint); white-space: nowrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.chip {
+  font-size: 10px; padding: 1.5px 5px; border-radius: 4px; line-height: 1.45;
+  background: rgba(255, 255, 255, .035); border: 1px solid rgba(214, 180, 128, .12);
+  color: #b8a98e; font-family: var(--mono); white-space: nowrap; transition: all .25s;
+}
+.chip.hot {
+  background: rgba(240, 190, 100, .2); border-color: rgba(246, 201, 130, .66);
+  color: #ffe3b0; box-shadow: 0 0 10px rgba(230, 170, 80, .25);
+}
+
+/* 存储节点 */
+.node.store { padding: 7px 10px 8px; border-left: 3px solid var(--c-store); }
+.store-top { display: flex; align-items: center; gap: 7px; }
+.node.store b { font-size: 12px; color: #e4ead9; line-height: 1.3; }
+.store-ico {
+  font-size: 9px; padding: 1.5px 5px; border-radius: 4px; font-family: var(--mono);
+  font-weight: 800; letter-spacing: .5px; flex: 0 0 auto;
+}
+.ico-mysql { color: #a9d59a; background: rgba(130, 179, 119, .15); border: 1px solid rgba(130, 179, 119, .32); }
+.ico-es { color: #9cc9ef; background: rgba(111, 168, 214, .15); border: 1px solid rgba(111, 168, 214, .32); }
+.ico-seed { color: #cdbfa6; background: rgba(205, 191, 166, .1); border: 1px solid rgba(205, 191, 166, .25); }
+.node.store .chips { margin-top: 5px; }
+.store-note { margin-top: 5px; font-size: 10px; color: var(--faint); line-height: 1.45; }
+
+/* ---------------- 连线 ---------------- */
+#wires { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; overflow: visible; pointer-events: none; }
+.edge {
+  fill: none; stroke: rgba(222, 188, 132, .12); stroke-width: 1.1;
+  transition: stroke .3s, opacity .3s, stroke-width .3s;
+}
+.cols.scene .edge { opacity: .26; }
+.cols.scene .edge.lit { opacity: .82; stroke: rgba(222, 188, 132, .36); stroke-width: 1.3; }
+.cols.scene .edge.active {
+  opacity: 1; stroke: #f4c877; stroke-width: 1.8; stroke-dasharray: 5 9;
+  animation: dashflow .62s linear infinite; filter: drop-shadow(0 0 3px rgba(244, 200, 119, .55));
+}
+@keyframes dashflow { to { stroke-dashoffset: -14; } }
+.edge.hover { stroke: rgba(244, 200, 119, .72); stroke-width: 1.6; opacity: 1; }
+.comet { fill: #ffe6b0; filter: drop-shadow(0 0 5px #ffd68a); pointer-events: none; }
+
+/* ---------------- 底部讲解面板 ---------------- */
+.panel {
+  flex: 0 0 auto; height: clamp(232px, 30vh, 306px);
+  display: grid; grid-template-columns: 164px minmax(0, 1.02fr) minmax(0, 1.28fr);
+  background: linear-gradient(180deg, rgba(27, 22, 16, .97), rgba(17, 14, 10, .99));
+  border-top: 1px solid var(--line); box-shadow: 0 -12px 34px rgba(0, 0, 0, .4);
+  position: relative; z-index: 2;
+}
+.rail {
+  border-right: 1px solid var(--line); padding: 11px 9px; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 3px;
+  scrollbar-width: thin; scrollbar-color: rgba(214, 170, 110, .25) transparent;
+}
+.rail-h { font-size: 10px; letter-spacing: 1.5px; color: var(--faint); padding: 0 7px 5px; flex: 0 0 auto; }
+.rail-item {
+  display: flex; align-items: center; gap: 7px; padding: 5.5px 7px; width: 100%;
+  border-radius: 6px; border: 1px solid transparent; border-left: 2px solid transparent;
+  background: none; color: var(--mute); font-size: 12px; text-align: left; cursor: pointer;
+  font-family: inherit; transition: all .2s; white-space: nowrap; flex: 0 0 auto;
+}
+.rail-item .rn { font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+.rail-item:hover { background: rgba(255, 255, 255, .04); color: var(--ink); }
+.rail-item.done .rn { color: var(--gold); }
+.rail-item.active {
+  background: rgba(224, 169, 85, .12); color: #ffe0a6;
+  border-color: rgba(224, 169, 85, .22); border-left-color: var(--gold);
+}
+.rail-item.active .rn { color: var(--gold-hi); }
+
+.narr { padding: 11px 18px 9px; display: flex; flex-direction: column; min-width: 0; overflow-y: auto; }
+.narr-head { flex: 0 0 auto; display: flex; align-items: center; gap: 10px; margin-bottom: 7px; }
+.where {
+  font-size: 11px; font-weight: 700; letter-spacing: .4px; color: #f3d29b;
+  background: rgba(224, 169, 85, .13); border: 1px solid rgba(224, 169, 85, .32);
+  padding: 2.5px 9px; border-radius: 999px; white-space: nowrap;
+}
+.counter { font-size: 11px; color: var(--faint); font-family: var(--mono); white-space: nowrap; }
+#text { flex: 1 1 auto; font-size: 14.8px; line-height: 1.78; color: #e9dfcd; letter-spacing: .2px; }
+.controls {
+  flex: 0 0 auto; display: flex; align-items: center; gap: 7px;
+  margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(214, 180, 128, .1);
+}
+.ctl {
+  border: 1px solid var(--line2); background: rgba(255, 255, 255, .03); color: #e9dcc3;
+  font-size: 12px; padding: 5px 11px; border-radius: 7px; cursor: pointer;
+  font-family: inherit; transition: all .2s; white-space: nowrap;
+}
+.ctl:hover:not(:disabled) { background: rgba(224, 169, 85, .14); border-color: rgba(224, 169, 85, .5); color: #ffe4b0; }
+.ctl:disabled { opacity: .35; cursor: default; }
+.ctl.primary {
+  background: linear-gradient(180deg, #e6b25f, #c98f3c); color: #1b130a;
+  border-color: transparent; font-weight: 700; box-shadow: 0 2px 10px rgba(210, 150, 70, .3);
+}
+.ctl.primary:hover:not(:disabled) { background: linear-gradient(180deg, #f2c273, #d59b46); color: #1b130a; }
+.progress { flex: 1 1 auto; height: 3px; min-width: 36px; margin-left: 5px; border-radius: 2px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #c98f3c, #f6cd84); border-radius: 2px; }
+
+.codewrap {
+  border-left: 1px solid var(--line); background: rgba(9, 7, 5, .58);
+  display: flex; flex-direction: column; min-width: 0;
+}
+.code-head { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px 5px; }
+.code-head .file {
+  font-size: 11px; font-family: var(--mono); color: #c8a878; letter-spacing: .2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.code-head .file::before { content: "▸ "; color: var(--gold); }
+.lang {
+  flex: 0 0 auto; font-size: 9px; font-family: var(--mono); letter-spacing: 1px; color: var(--faint);
+  border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; text-transform: uppercase;
+}
+pre { flex: 1 1 auto; overflow: auto; padding: 1px 14px 12px; margin: 0; }
+code { font-family: var(--mono); font-size: 12.2px; line-height: 1.6; color: #e7dcc6; white-space: pre; tab-size: 2; }
+.tok-k { color: #e8a25c; font-weight: 600; }
+.tok-s { color: #a9cf90; }
+.tok-c { color: #7f7461; font-style: italic; }
+.tok-n { color: #dcb573; }
+.tok-d { color: #e08a72; }
+
+/* ---------------- 窄屏兜底 ---------------- */
+@media (max-height: 820px) {
+  .top { padding: 6px 20px; }
+  .panel { height: 224px; }
+  .node.page { padding: 5px 10px; }
+  .glyph { width: 23px; height: 23px; flex-basis: 23px; }
+}
+@media (max-width: 1120px) {
+  .brand p { display: none; }
+  .legend { display: none; }
+}
+@media (max-width: 960px) {
+  body { overflow: auto; }
+  .app { height: auto; min-height: 100vh; }
+  .top { flex-wrap: wrap; }
+  .cols { grid-template-columns: 220px 270px 250px 270px; min-width: 1080px; }
+  .map { min-height: 560px; }
+  .hint { display: none; }
+  .panel { height: auto; grid-template-columns: 1fr; }
+  .rail { flex-direction: row; overflow-x: auto; border-right: none; border-bottom: 1px solid var(--line); }
+  .rail-h { display: none; }
+  .narr { overflow: visible; }
+  .codewrap { border-left: none; border-top: 1px solid var(--line); }
+  .panel .codewrap pre { max-height: 340px; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="seal">医案<br>馆藏</div>
+      <div>
+        <h1>中医医案文献检索馆 · 全链路图谱</h1>
+        <p>答辩演示 · 前端页面 ↔ 接口 ↔ 服务 ↔ 存储 · 每一段都能对着代码讲</p>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs"></nav>
+  </header>
+
+  <section class="map" id="map">
+    <div class="map-head">
+      <div class="flow-title" id="flowTitle"></div>
+      <div class="map-meta">
+        <div class="legend">
+          <span><b class="lg-page"></b>前端页面</span>
+          <span><b class="lg-api"></b>接口路由</span>
+          <span><b class="lg-svc"></b>业务服务</span>
+          <span><b class="lg-store"></b>数据存储</span>
+        </div>
+        <div class="hint"><kbd>←</kbd> <kbd>→</kbd> 翻步 · <kbd>空格</kbd> 播放/暂停 · 点节点可跳到对应步骤</div>
+      </div>
+    </div>
+    <div class="cols-scroll" id="colsScroll">
+      <div class="cols" id="cols">
+        <svg id="wires" xmlns="http://www.w3.org/2000/svg"></svg>
+
+        <div class="col" data-layer="page">
+          <div class="col-h"><i></i>① 前端页面 <small>frontend/ · 7 个静态页</small></div>
+          <div class="nodes" id="colPages"></div>
+          <div class="col-note">所有页面共用 js/common.js：TCM.nav() 顶栏、TCM.api() 请求封装（自动带 X-User-Id、解 {code, message, data}）、TCM.esc() 转义</div>
+        </div>
+
+        <div class="col" data-layer="api">
+          <div class="col-h"><i></i>② 接口层 <small>backend/app.py · Flask 路由</small></div>
+          <div class="nodes" id="colApis"></div>
+        </div>
+
+        <div class="col" data-layer="svc">
+          <div class="col-h"><i></i>③ 业务服务 <small>backend/services/</small></div>
+          <div class="nodes" id="colSvcs"></div>
+        </div>
+
+        <div class="col" data-layer="store">
+          <div class="col-h"><i></i>④ 数据存储 <small>MySQL · Elasticsearch</small></div>
+          <div class="nodes" id="colStores"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel">
+    <div class="rail" id="rail"></div>
+    <div class="narr">
+      <div class="narr-head">
+        <span class="where" id="where"></span>
+        <span class="counter" id="counter"></span>
+      </div>
+      <p id="text"></p>
+      <div class="controls">
+        <button class="ctl" id="prevBtn" type="button">← 上一步</button>
+        <button class="ctl primary" id="playBtn" type="button">▶ 自动播放</button>
+        <button class="ctl" id="nextBtn" type="button">下一步 →</button>
+        <div class="progress"><i id="progressBar"></i></div>
+      </div>
+    </div>
+    <div class="codewrap">
+      <div class="code-head">
+        <span class="file" id="file"></span>
+        <span class="lang" id="lang"></span>
+      </div>
+      <pre><code id="code"></code></pre>
+    </div>
+  </section>
+</div>
+
+<script>
+/* =========================================================
+   1. 节点数据（与仓库当前代码一一对应）
+   ========================================================= */
+const PAGES = [
+  { id: 'p-index',  glyph: '首', name: '馆藏首页',   file: 'index.html' },
+  { id: 'p-search', glyph: '检', name: '知识检索',   file: 'search.html' },
+  { id: 'p-cases',  glyph: '台', name: '医案台账',   file: 'cases.html' },
+  { id: 'p-detail', glyph: '详', name: '医案详情',   file: 'case_detail.html' },
+  { id: 'p-login',  glyph: '登', name: '登录 / 注册', file: 'login.html' },
+  { id: 'p-stats',  glyph: '看', name: '数据看板',   file: 'stats.html' },
+  { id: 'p-favs',   glyph: '藏', name: '我的收藏',   file: 'favorites.html' },
+];
+
+const APIS = [
+  { id: 'a-register',   m: 'POST',   path: '/api/auth/register' },
+  { id: 'a-login',      m: 'POST',   path: '/api/auth/login' },
+  { id: 'a-cases',      m: 'GET',    path: '/api/cases' },
+  { id: 'a-case-create', m: 'POST',  path: '/api/cases' },
+  { id: 'a-case-get',   m: 'GET',    path: '/api/cases/<id>' },
+  { id: 'a-case-update', m: 'PUT',   path: '/api/cases/<id>' },
+  { id: 'a-case-delete', m: 'DELETE', path: '/api/cases/<id>' },
+  { id: 'a-fav',        m: 'POST',   path: '/api/cases/<id>/favorite' },
+  { id: 'a-favs',       m: 'GET',    path: '/api/favorites' },
+  { id: 'a-notes-get',  m: 'GET',    path: '/api/cases/<id>/notes' },
+  { id: 'a-notes-post', m: 'POST',   path: '/api/cases/<id>/notes' },
+  { id: 'a-search',     m: 'GET',    path: '/api/search' },
+  { id: 'a-sync',       m: 'POST',   path: '/api/sync' },
+  { id: 'a-overview',   m: 'GET',    path: '/api/stats/overview' },
+  { id: 'a-dynasty',    m: 'GET',    path: '/api/stats/dynasty' },
+  { id: 'a-category',   m: 'GET',    path: '/api/stats/category' },
+  { id: 'a-health',     m: 'GET',    path: '/api/health' },
+];
+
+const SVCS = [
+  { id: 's-auth',   file: 'auth_service.py',   label: '账号', fns: ['register()', 'login()'] },
+  { id: 's-case',   file: 'case_service.py',   label: '医案台账',
+    fns: ['list_cases()', 'get_case()', 'create_case()', 'update_case()', 'delete_case()',
+          'toggle_favorite()', 'list_favorites()', 'add_note()', 'list_notes()'] },
+  { id: 's-search', file: 'search_service.py', label: '检索与索引',
+    fns: ['search_cases()', '_search_by_es()', '_search_by_mysql()', 'ensure_index_and_sync()',
+          'index_case()', 'delete_case_index()', '_safe_highlight()'] },
+  { id: 's-stats',  file: 'stats_service.py',  label: '看板统计',
+    fns: ['overview()', 'by_dynasty()', 'by_category()', '_es_terms()', '_mysql_terms()'] },
+];
+
+const STORES = [
+  { id: 'd-mysql', kind: 'mysql', ico: 'MySQL', title: 'tcm_cases 库 · 4 张表',
+    chips: [['cases', 'cases 医案'], ['users', 'users 用户'], ['favorites', 'favorites 收藏'],
+            ['case_notes', 'case_notes 批注']],
+    note: 'db.py：参数化 query / execute，外键 ON DELETE CASCADE' },
+  { id: 'd-es', kind: 'es', ico: 'ES', title: '索引 tcm_cases（别名）',
+    chips: [['es-index', '物理索引 tcm_cases__staging_*'], ['ik', 'ik_max_word'],
+            ['ngram', 'ngram 2 字滑窗'], ['hl', '高亮 U+E000/E001']],
+    note: 'es_client.py：staging_create → bulk_index → promote_staging（切别名）' },
+  { id: 'd-seed', kind: 'seed', ico: 'JSON', title: 'cases_seed.json · 60 条',
+    chips: [['seed', '兜底种子']],
+    note: 'MySQL 取不到数据时 _collect_docs() 才退回它' },
+];
+
+/* 真实调用关系：[来源节点, 目标节点] */
+const EDGES = [
+  // 页面 → 接口
+  ['p-index', 'a-overview'], ['p-index', 'a-category'], ['p-index', 'a-cases'],
+  ['p-search', 'a-search'], ['p-search', 'a-category'], ['p-search', 'a-dynasty'], ['p-search', 'a-sync'],
+  ['p-cases', 'a-cases'], ['p-cases', 'a-case-create'], ['p-cases', 'a-case-get'],
+  ['p-cases', 'a-case-update'], ['p-cases', 'a-case-delete'],
+  ['p-detail', 'a-case-get'], ['p-detail', 'a-fav'], ['p-detail', 'a-notes-get'], ['p-detail', 'a-notes-post'],
+  ['p-login', 'a-register'], ['p-login', 'a-login'],
+  ['p-stats', 'a-overview'], ['p-stats', 'a-dynasty'], ['p-stats', 'a-category'],
+  ['p-favs', 'a-favs'], ['p-favs', 'a-fav'],
+  // 接口 → 服务
+  ['a-register', 's-auth'], ['a-login', 's-auth'],
+  ['a-cases', 's-case'], ['a-case-create', 's-case'], ['a-case-get', 's-case'],
+  ['a-case-update', 's-case'], ['a-case-delete', 's-case'],
+  ['a-fav', 's-case'], ['a-favs', 's-case'], ['a-notes-get', 's-case'], ['a-notes-post', 's-case'],
+  ['a-search', 's-search'], ['a-sync', 's-search'],
+  // 新增 / 修改 / 删除后路由还要调 search_service 同步单条索引
+  ['a-case-create', 's-search'], ['a-case-update', 's-search'], ['a-case-delete', 's-search'],
+  ['a-overview', 's-stats'], ['a-dynasty', 's-stats'], ['a-category', 's-stats'],
+  // 服务 → 存储
+  ['s-auth', 'd-mysql'], ['s-case', 'd-mysql'],
+  ['s-search', 'd-es'], ['s-search', 'd-mysql'], ['s-search', 'd-seed'],
+  ['s-stats', 'd-es'], ['s-stats', 'd-mysql'],
+];
+
+const PAGES_ALL = PAGES.map(n => n.id);
+const APIS_ALL = APIS.map(n => n.id);
+const SVCS_ALL = SVCS.map(n => n.id);
+const STORES_ALL = STORES.map(n => n.id);
+
+/* =========================================================
+   2. 讲解脚本：10 段链路 / 41 步
+      edges = 这一步点亮的调用链；nodes = 没有连线也要聚焦的节点
+      sub = 存储卡片里要点亮的小标签
+   ========================================================= */
+const FLOWS = [
+  {
+    tab: '总览',
+    title: '总览 · 四层结构：一个请求从页面走到库，再走回来',
+    steps: [
+      {
+        s: '前端层', w: '① 前端页面 · frontend/', nodes: PAGES_ALL, edges: [],
+        file: 'frontend/js/common.js · TCM.api()', lang: 'js',
+        text: '整个前端是 7 个纯静态 HTML，没有框架也没有打包工具，由 Flask 一起托管在 5000 端口。页面只做三件事：渲染 DOM、把用户动作变成 fetch、把返回的 {code, message, data} 显示出来。它们共用 js/common.js 的 TCM.api()——登录后自动带 X-User-Id，code 非 0 直接抛错。',
+        code: `async api(path, opts) {                      // frontend/js/common.js
+  const u = TCM.user();
+  if (u && u.id) headers["X-User-Id"] = String(u.id);
+  const res = await fetch(path, { ...opts, headers });
+  const body = await res.json();
+  if (!res.ok || body.code !== 0) throw new Error(body.message);
+  return body.data;                          // 页面只拿 data
+}`,
+      },
+      {
+        s: '接口层', w: '② 接口层 · backend/app.py', nodes: APIS_ALL, edges: [],
+        file: 'backend/app.py:50-55 · 161-169', lang: 'py',
+        text: '第二层是 backend/app.py：一个 Flask 应用、17 个 /api 路由（另加 / 与 /favicon.ico 两个静态入口），全部是薄薄一层——取参数 → 调 service → 用 ok() / fail() 包成统一 JSON，不写业务也不写 SQL。异常也在这里统一转 JSON：ValueError→400、LookupError→404、MySQLError→503、漏网的 Exception 记堆栈后返回 500，前端永远拿得到 message。',
+        code: `def ok(data=None, message=None):
+    return jsonify({"code": 0, "message": message, "data": data})
+
+def fail(message, code=1, http=400):
+    return jsonify({"code": code, "message": message, "data": None}), http
+
+@app.route("/api/cases", methods=["GET"])
+def api_cases():
+    return ok(case_service.list_cases(q=request.args.get("q", ""), ...))`,
+      },
+      {
+        s: '服务层', w: '③ 服务层 · backend/services/', nodes: SVCS_ALL, edges: [],
+        file: 'backend/services/ · 4 个模块', lang: 'txt',
+        text: '第三层是 services 下 4 个模块，真正的逻辑都在这里：auth_service 管账号与密码哈希，case_service 管医案增删改查、收藏、批注，search_service 管 ES 检索、高亮清洗和索引同步，stats_service 管看板统计。模块之间互不依赖，只被路由调用、只依赖最下面的 db.py 和 es_client.py。',
+        code: `backend/services/
+  auth_service.py     register() / login()
+  case_service.py     list_cases  get_case  create_case  update_case
+                      delete_case  toggle_favorite  list_favorites
+                      add_note  list_notes
+  search_service.py   search_cases  _search_by_es  _search_by_mysql
+                      ensure_index_and_sync  index_case  delete_case_index
+  stats_service.py    overview  by_dynasty  by_category`,
+      },
+      {
+        s: '存储层', w: '④ 存储层 · MySQL + Elasticsearch', nodes: STORES_ALL, edges: [],
+        file: '存储层 · 一次请求的终点', lang: 'txt',
+        text: '最底层是两套存储：MySQL 存全量结构化数据，4 张表 cases / users / favorites / case_notes，靠外键和唯一索引保证一致性；Elasticsearch 存同一份医案的可检索副本，负责分词、相关度、高亮和聚合。db.py 管 MySQL 连接与参数化查询，es_client.py 管索引 mapping 与读写；种子 JSON 只在库里没数据时兜底。',
+        code: `sql/schema.sql        cases / users / favorites / case_notes
+backend/db.py         get_conn()  query()  query_one()  execute()  ping()
+backend/es_client.py  INDEX_MAPPING  get_es()  ping()
+                      staging_create()  bulk_index()  promote_staging()
+                      index_doc()  delete_doc()
+backend/data/cases_seed.json   兜底种子 60 条`,
+      },
+    ],
+  },
+
+  {
+    tab: '首页',
+    title: '馆藏首页 · 打开页面时发生了什么（index.html）',
+    steps: [
+      {
+        s: '页面加载', w: '前端 · index.html',
+        edges: [['p-index', 'a-overview'], ['p-index', 'a-category'], ['p-index', 'a-cases']],
+        file: 'frontend/index.html:177-205', lang: 'js',
+        text: '首页一加载就并发发三个请求：统计总览、科别分布、最新 6 条医案。三个请求都走 TCM.api()，自动带登录态头，返回体解包成 data 再填 DOM。任何一个统计接口失败都有 catch 兜底，页面不会白屏。',
+        code: `const ov   = await TCM.api("/api/stats/overview");
+const r    = await TCM.api("/api/stats/category");
+const data = await TCM.api("/api/cases?page=1&size=6");`,
+      },
+      {
+        s: '总览数字', w: '路由 → 服务 → ES 聚合',
+        edges: [['p-index', 'a-overview'], ['a-overview', 's-stats'], ['s-stats', 'd-es']], sub: ['es-index'],
+        file: 'backend/services/stats_service.py:60-100', lang: 'py',
+        text: '以总览为例：路由 api_stats_overview 只有一行，转给 stats_service.overview()。它向 ES 发一次 size:0 的聚合——hits.total 数总医案 60 条，两个 cardinality 聚合分别数出 32 位医家、7 个朝代，返回体带 source: "elasticsearch"。',
+        code: `resp = es_client.get_es().search(index=config.INDEX_NAME, body={
+    "size": 0, "track_total_hits": True,
+    "aggs": {
+        "physicians": {"filter": {"bool": {"must_not": [{"term": {"physician": ""}}]}},
+                       "aggs": {"n": {"cardinality": {"field": "physician"}}}},
+        "dynasties": {"filter": {...}, "aggs": {"n": {"cardinality": {"field": "dynasty"}}}}}})
+agg = resp["aggregations"]
+return {"cases": resp["hits"]["total"]["value"], "source": "elasticsearch",
+        "physicians": int(agg["physicians"]["n"]["value"]),
+        "dynasties":  int(agg["dynasties"]["n"]["value"])}`,
+      },
+      {
+        s: '分科卡片', w: '前端 · 分科入口 + 台账预填',
+        edges: [['p-index', 'a-category'], ['a-category', 's-stats']], sub: ['es-index'],
+        file: 'frontend/index.html:186-195', lang: 'js',
+        text: '第二个请求 /api/stats/category 走 terms 聚合，返回内科 34、妇科 12、儿科 8、外科 6。首页把 buckets 渲染成四张分科卡片，链接带上 ?category=内科；点进去到台账页，cases.html 读地址栏参数预填下拉——这就是“点进去都是全量 16 条”的修复。',
+        code: `'<a class="cat" href="/cases.html?category=' + encodeURIComponent(b.name) + '">' +
+  '<div class="cn">' + esc(b.name) + "</div>" +
+  '<div class="num">' + b.count + "<small>条医案</small></div>" +
+"</a>"`,
+      },
+      {
+        s: '降级路径', w: '服务 → MySQL 兜底',
+        edges: [['s-stats', 'd-mysql']], sub: ['cases'],
+        file: 'backend/services/stats_service.py:38-49', lang: 'py',
+        text: '如果 ES 没起或索引没建，stats_service 会打印一行 [stats] ES 聚合失败，降级 MySQL，再走 GROUP BY 兜底，返回 source: "mysql"，前端的数字和卡片照常显示——每处降级都留了日志，不会静默吞错。',
+        code: `def _by(field):
+    try:
+        if es_client.ping():
+            buckets = _es_terms(field)
+            return {"dimension": field, "total": sum(b["count"] for b in buckets),
+                    "buckets": buckets, "source": "elasticsearch"}
+    except Exception as e:
+        print("[stats] ES 聚合失败，降级 MySQL：", repr(e))
+    rows = _mysql_terms(field)                       # SELECT field, COUNT(*) ... GROUP BY
+    return {"dimension": field, "total": sum(r["count"] for r in rows),
+            "buckets": rows, "source": "mysql"}`,
+      },
+    ],
+  },
+
+  {
+    tab: '检索',
+    title: '知识检索 · 搜「仲景」为什么能命中「张仲景」',
+    steps: [
+      {
+        s: '发起检索', w: '前端 · search.html',
+        edges: [['p-search', 'a-search']],
+        file: 'frontend/search.html:305-322', lang: 'js',
+        text: '输入关键词回车，run(1) 把四个状态拼成查询串：q、dynasty、category、page、size，再 GET /api/search。翻页和筛选调用的是同一个 run()，只是参数不同；拿到数据后 render(data) 渲染结果并写回地址栏。',
+        code: `const params = new URLSearchParams({
+  q: state.q, dynasty: state.dynasty, category: state.category,
+  page: String(state.page), size: String(state.size),
+});
+const data = await TCM.api("/api/search?" + params.toString());
+render(data); syncUrl();`,
+      },
+      {
+        s: '进入服务', w: '路由 → search_service',
+        edges: [['p-search', 'a-search'], ['a-search', 's-search']],
+        file: 'backend/services/search_service.py:289-317', lang: 'py',
+        text: '路由 /api/search 把五个参数原样传给 search_service.search_cases()。它先清洗参数、把页码钳到合法范围，再看 ES 通不通：通就走 _search_by_es；抛异常就打印原因并降级 _search_by_mysql，而不是悄悄换引擎。',
+        code: `def search_cases(q="", dynasty="", category="", page=1, size=10):
+    ...
+    if es_client.ping():
+        try:
+            return _run(_search_by_es)
+        except Exception as e:
+            print("[search] ES 检索失败，降级 MySQL：", repr(e))
+    return _run(_search_by_mysql)`,
+      },
+      {
+        s: '构造查询', w: '服务 → ES 查询体',
+        edges: [['s-search', 'd-es']], sub: ['es-index'],
+        file: 'backend/services/search_service.py:179-212', lang: 'py',
+        text: '关键在 _search_by_es：关键词按空格拆词，每词一个 multi_match，operator 设成 and，八个字段带权重（题名 3、医家/证型 2、医家 ngram 1.5、正文/出处 1、科别/朝代 1）。朝代和科别走 filter 精确匹配、不参与打分；没输关键词只点了筛选时，must 换成 match_all，照样能按类浏览。',
+        code: `for word in (q or "").split():
+    must.append({"multi_match": {"query": word, "fields": SEARCH_FIELDS,
+                                 "operator": "and"}})
+filters = []
+if dynasty:  filters.append({"term": {"dynasty": dynasty}})
+if category: filters.append({"term": {"category": category}})
+body = {"from": (page - 1) * size, "size": size, "track_total_hits": True,
+        "query": {"bool": {"must": must or [{"match_all": {}}], "filter": filters}},
+        "highlight": {"pre_tags": [HL_OPEN], "post_tags": [HL_CLOSE],
+                      "fields": HIGHLIGHT_FIELDS}}`,
+      },
+      {
+        s: '分词高亮', w: '存储 · ES mapping 与安全高亮',
+        edges: [['s-search', 'd-es']], sub: ['ngram', 'hl'],
+        file: 'backend/es_client.py:24-62 · search_service.py:49-59', lang: 'py',
+        text: '「仲景」在 ik_max_word 里和「张仲景」不是一个词，正常匹配不到。所以 mapping 给 physician 挂了 2 字滑窗的 ngram 子字段：张仲景 → 张仲 / 仲景 两个 2 字词，搜「仲景」正好命中。高亮标记不用 <em> 而用私用区字符 U+E000/E001，片段回来先 html.escape 再换回 <em class="hl">，原文写什么标签都不会被执行。',
+        code: `"tokenizer": {"tcm_ngram": {"type": "ngram", "min_gram": 2, "max_gram": 2,
+                            "token_chars": ["letter", "digit"]}},
+"physician": {"type": "keyword",
+              "fields": {"text":  {"type": "text", "analyzer": "ik_max_word"},
+                         "ngram": {"type": "text", "analyzer": "tcm_ngram_analyzer"}}}
+
+HL_OPEN, HL_CLOSE = "\\ue000", "\\ue001"
+def _safe_highlight(fragment):
+    return (html.escape(fragment, quote=False)
+            .replace(HL_OPEN, '<em class="hl">').replace(HL_CLOSE, "</em>"))`,
+      },
+      {
+        s: '返回渲染', w: '回到前端 · 引擎标签与高亮',
+        edges: [['s-search', 'd-es'], ['a-search', 's-search']], sub: ['es-index'],
+        file: 'frontend/search.html:327-345', lang: 'js',
+        text: '响应回到前端：data.engine 是 elasticsearch 时右上角显示「Elasticsearch · ik_max_word」，否则显示「MySQL 降级匹配」；每条结果带 score 和 highlight_title / highlight_content / highlight_physician，前端直接插入高亮 HTML，其余字段一律 esc() 转义。页码越界时服务端回到最后一页重查，不会回空列表。',
+        code: `const es = data.engine === "elasticsearch";
+engineHost.className = "engine " + (es ? "es" : "mysql");
+engineHost.textContent = es ? "Elasticsearch · ik_max_word" : "MySQL 降级匹配 · ES 未连接";
+cntHost.innerHTML = "共找到 <b>" + data.total + "</b> 条医案 · 第 " + data.page + " / " + pages + " 页";
+// 每条结果：it.score、it.highlight_content、it.highlight_physician ...`,
+      },
+      {
+        s: 'MySQL 兜底', w: '降级 · _search_by_mysql',
+        edges: [['s-search', 'd-mysql']], sub: ['cases'],
+        file: 'backend/services/search_service.py:251-256', lang: 'py',
+        text: 'ES 不可用时兜底：_search_by_mysql 用 LIKE 同时匹配 7 个字段（和 ES 侧字段对齐），结果做 html.escape，没有任何分词和相关性排序。演示时就算 ES 没启动，检索页也不是空白，而且页面会明确标注降级。',
+        code: `where.append("(title LIKE %s OR content LIKE %s OR physician LIKE %s"
+             " OR syndrome LIKE %s OR source LIKE %s"
+             " OR category LIKE %s OR dynasty LIKE %s)")
+args += ["%" + w + "%"] * 7`,
+      },
+    ],
+  },
+
+  {
+    tab: '筛选',
+    title: '筛选与计数 · 左栏的数字不是写死的',
+    steps: [
+      {
+        s: '拉取计数', w: '前端 · search.html 初始化',
+        edges: [['p-search', 'a-category'], ['p-search', 'a-dynasty']],
+        file: 'frontend/search.html:251-258', lang: 'js',
+        text: '检索页初始化时先用 Promise.all 并发拉两个统计接口，把科别、朝代的全馆计数画进左侧筛选栏。计数来自同一份 ES 索引的 terms 聚合，所以数字和检索结果始终对得上。',
+        code: `const [a, b] = await Promise.all([TCM.api("/api/stats/category"),
+                                  TCM.api("/api/stats/dynasty")]);
+(a.buckets || []).forEach(x => { filterCounts.cat[x.name] = x.count; });
+(b.buckets || []).forEach(x => { filterCounts.dyn[x.name] = x.count; });`,
+      },
+      {
+        s: 'terms 聚合', w: '服务 → ES 聚合',
+        edges: [['p-search', 'a-category'], ['a-category', 's-stats'], ['s-stats', 'd-es'], ['a-dynasty', 's-stats']],
+        sub: ['es-index'],
+        file: 'backend/services/stats_service.py:15-26', lang: 'py',
+        text: 'by_category() 和 by_dynasty() 都走同一个 _by(field)：ES 里 size:0、terms 聚合（must_not 排除空串），返回 [{name, count}] 按数量降序；ES 不可用就退回 MySQL GROUP BY。所以左栏计数、看板条形图、首页卡片三处数字口径一致。',
+        code: `resp = es_client.get_es().search(index=config.INDEX_NAME, body={
+    "size": 0,
+    "query": {"bool": {"must_not": [{"term": {field: ""}}]}},
+    "aggs": {"buckets": {"terms": {"field": field, "size": 1000}}},
+})
+return [{"name": b["key"], "count": b["doc_count"]}
+        for b in resp["aggregations"]["buckets"]["buckets"]]`,
+      },
+      {
+        s: '点选筛选', w: '前端 → 服务 · term filter',
+        edges: [['p-search', 'a-search'], ['a-search', 's-search']], sub: ['es-index'],
+        file: 'frontend/search.html:263-274', lang: 'js',
+        text: '点击某个科别：state.category 更新 → run(1) 重发检索 → 服务端在 bool.filter 里加一条 term；再点一次取消（单选）。不输关键词、只选筛选也能浏览该类医案，地址栏同步写回，刷新或把链接发给别人筛选还在。',
+        code: `document.querySelector(".side").addEventListener("click", e => {
+  const item = e.target.closest(".f-item");
+  if (item) {
+    const f = item.dataset.field, v = item.dataset.value;
+    state[f] = state[f] === v ? "" : v;        // 单选，再点一次取消
+    renderFilters();
+    run(1);                                     // → GET /api/search?category=内科
+  }
+});`,
+      },
+    ],
+  },
+
+  {
+    tab: '新增',
+    title: '台账新增 · 一条医案同时写进 MySQL 和 ES',
+    steps: [
+      {
+        s: '提交表单', w: '前端 · cases.html',
+        edges: [['p-cases', 'a-case-create']],
+        file: 'frontend/cases.html:295-296', lang: 'js',
+        text: '台账页点「＋ 新增医案」，填 7 个字段后保存。前端先校验必填，再 POST /api/cases，body 是 JSON。输入框都带 maxlength，但真正兜底的是后端服务层的长度校验。',
+        code: `const r = editing
+  ? await TCM.api("/api/cases/" + editing, { method: "PUT", body: JSON.stringify(body) })
+  : await TCM.api("/api/cases", { method: "POST", body: JSON.stringify(body) });`,
+      },
+      {
+        s: '服务落库', w: '路由 → case_service → MySQL',
+        edges: [['p-cases', 'a-case-create'], ['a-case-create', 's-case'], ['s-case', 'd-mysql']], sub: ['cases'],
+        file: 'backend/services/case_service.py:126-148', lang: 'py',
+        text: '路由 api_case_create 调 case_service.create_case()：先 _clean_fields() 去空白并校验长度（title ≤120、physician ≤50、source ≤200、content ≤15000），超长抛 ValueError → 400 + 具体提示，而不是让 MySQL 报 1406 变成 503。然后 INSERT INTO cases，按新 id 查回完整记录。',
+        code: `cid, _ = db.execute(
+    "INSERT INTO cases (title, physician, dynasty, category, syndrome, source, content)"
+    " VALUES (%s, %s, %s, %s, %s, %s, %s)",
+    (fields["title"], fields["physician"] or None, ...),
+)
+return get_case(cid)`,
+      },
+      {
+        s: '单条写 ES', w: '路由 → search_service → ES',
+        edges: [['a-case-create', 's-search'], ['s-search', 'd-es']], sub: ['es-index'],
+        file: 'backend/app.py:172-179', lang: 'py',
+        text: '写完 MySQL，路由紧接着调 search_service.index_case(case) → es_client.index_doc()，以同一个 id 写入 ES 并 refresh=True 立刻可搜。如果 ES 没起或索引没建，index_doc 返回 False 且不自动建索引（避免动态 mapping 跑偏），接口返回 indexed:false 并提示稍后重建——医案本身已保存成功。',
+        code: `case = case_service.create_case(body)
+indexed = search_service.index_case(case)        # 立刻单条写入 ES，无需手动重建
+msg = "新增成功" if indexed else "新增成功，但检索索引未同步（...），可稍后在检索页点「重建索引」"
+return ok({"case": case, "indexed": indexed}, msg)`,
+      },
+      {
+        s: '回到列表', w: '前端 · 收起表单刷新列表',
+        edges: [['p-cases', 'a-case-create']],
+        file: 'frontend/cases.html:300-311', lang: 'js',
+        text: '返回 {case, indexed}，前端按 indexed 提示「检索索引已同步」或「稍后重建」，然后清空并收起表单、刷新第 1 页。此时去检索页搜刚录的关键词已经能命中，不必再手动点「重建索引」——这是上一轮“新增后搜不到”的修复。',
+        code: `const done = editing ? "修改已保存" : "新增成功";
+TCM.showMsg(msg,
+  r.indexed ? done + "，检索索引已同步" : done + "，但检索索引未同步（Elasticsearch 未连接），稍后可在检索页点「重建索引」",
+  "ok");
+resetForm();
+setFormOpen(false);
+load(editing ? page : 1);`,
+      },
+    ],
+  },
+
+  {
+    tab: '编辑删除',
+    title: '编辑与删除 · 两套存储怎么保持一致',
+    steps: [
+      {
+        s: '编辑入口', w: '前端 · 先取详情再 PUT',
+        edges: [['p-cases', 'a-case-get'], ['p-cases', 'a-case-update']],
+        file: 'frontend/cases.html:239 · 267 · 295', lang: 'js',
+        text: '列表行上的「编辑 / 删除」只有登录后才渲染。点编辑先 GET /api/cases/<id> 取整条记录回填到同一个表单，保存时走 PUT；点删除直接 DELETE。这两个写操作后端都用 require_login() 拦住未登录请求。',
+        code: `const c = await TCM.api("/api/cases/" + id);              // 编辑：先取详情回填表单
+await TCM.api("/api/cases/" + id, { method: "PUT", body: JSON.stringify(body) });
+await TCM.api("/api/cases/" + id, { method: "DELETE" });  // 删除`,
+      },
+      {
+        s: '更新台账', w: '路由 → update_case → MySQL',
+        edges: [['p-cases', 'a-case-update'], ['a-case-update', 's-case'], ['s-case', 'd-mysql']], sub: ['cases'],
+        file: 'backend/services/case_service.py:150-174', lang: 'py',
+        text: 'PUT 是整条覆盖语义：update_case 先 _ensure_case(case_id)，不存在抛 LookupError → 404；再清洗校验 7 个字段，然后 UPDATE cases SET ... WHERE id=%s，最后查回最新记录返回。',
+        code: `def update_case(case_id, data):
+    _ensure_case(case_id)
+    fields = _clean_fields(data)
+    ...
+    db.execute(
+        "UPDATE cases SET title = %s, physician = %s, dynasty = %s, category = %s,"
+        " syndrome = %s, source = %s, content = %s WHERE id = %s", (...))
+    return get_case(case_id)`,
+      },
+      {
+        s: '覆盖索引', w: '路由 → index_case → ES',
+        edges: [['a-case-update', 's-search'], ['s-search', 'd-es']], sub: ['es-index'],
+        file: 'backend/app.py:187-194', lang: 'py',
+        text: '改完 MySQL 立刻 index_case(case) 按同一 id 覆盖 ES 文档，refresh=true 马上生效；所以检索页看到的题名、原文、高亮都是新的。',
+        code: `case = case_service.update_case(case_id, body)
+indexed = search_service.index_case(case)
+msg = "修改成功" if indexed else "修改成功，但检索索引未同步（...）"
+return ok({"case": case, "indexed": indexed}, msg)`,
+      },
+      {
+        s: '级联删除', w: '路由 → delete_case → MySQL',
+        edges: [['p-cases', 'a-case-delete'], ['a-case-delete', 's-case'], ['s-case', 'd-mysql']],
+        sub: ['cases', 'favorites', 'case_notes'],
+        file: 'backend/services/case_service.py:176-183 · schema.sql · favorites 外键', lang: 'py',
+        text: '删除先 DELETE FROM cases；favorites 和 case_notes 的外键都是 ON DELETE CASCADE，收藏和批注跟着删，应用层不用再跑两条 SQL。',
+        code: `def delete_case(case_id):
+    _ensure_case(case_id)
+    db.execute("DELETE FROM cases WHERE id = %s", (case_id,))
+    return {"id": case_id}
+
+CONSTRAINT fk_fav_case FOREIGN KEY (case_id) REFERENCES cases (id) ON DELETE CASCADE`,
+      },
+      {
+        s: '同步删除', w: '路由 → delete_case_index → ES',
+        edges: [['a-case-delete', 's-search'], ['s-search', 'd-es']], sub: ['es-index'],
+        file: 'backend/app.py:197-203', lang: 'py',
+        text: '但 ES 不归 MySQL 管，必须显式调 search_service.delete_case_index(case_id) 删文档（幂等，索引里没有也算成功）。不删的话检索页还搜得到、点进去详情 404，前后端就不一致了。',
+        code: `case_service.delete_case(case_id)
+search_service.delete_case_index(case_id)   # ES 是另一套存储，必须显式删
+return ok({"id": case_id}, "删除成功")`,
+      },
+    ],
+  },
+
+  {
+    tab: '登录',
+    title: '注册与登录 · 密码怎么存、登录态怎么带',
+    steps: [
+      {
+        s: '提交账号', w: '前端 · login.html',
+        edges: [['p-login', 'a-register'], ['p-login', 'a-login']],
+        file: 'frontend/login.html:106-115', lang: 'js',
+        text: '登录页同一个表单在登录 / 注册之间切换，都 POST 到 /api/auth/login 或 /api/auth/register，body 只有 username 和 password。成功后把返回的 {id, username} 存进 localStorage（tcm_user），再回跳 next 指向的页面。',
+        code: `const user = await TCM.api("/api/auth/" + (mode === "login" ? "login" : "register"), {
+  method: "POST",
+  body: JSON.stringify({ username: username, password: password }),
+});
+TCM.setUser(user);                       // localStorage.tcm_user
+setTimeout(() => { location.href = nextUrl(); }, 400);`,
+      },
+      {
+        s: '哈希入库', w: '路由 → auth_service → MySQL',
+        edges: [['p-login', 'a-register'], ['a-register', 's-auth'], ['s-auth', 'd-mysql']], sub: ['users'],
+        file: 'backend/services/auth_service.py:19-48', lang: 'py',
+        text: '注册：用户名至少 2 位、密码至少 6 位、查重后，用 werkzeug 的 generate_password_hash（pbkdf2 + 随机盐）生成哈希，只把哈希写进 users 表，库里没有明文。登录用 check_password_hash 比对，失败抛 Unauthorized → HTTP 401 + code 401。',
+        code: `if db.query_one("SELECT id FROM users WHERE username = %s", (username,)):
+    raise AuthError("用户名已存在")
+uid, _ = db.execute("INSERT INTO users (username, password_hash) VALUES (%s, %s)",
+                    (username, generate_password_hash(password)))
+# login
+if not row or not check_password_hash(row["password_hash"], password or ""):
+    raise Unauthorized("用户名或密码错误")`,
+      },
+      {
+        s: '携带登录态', w: '前端 → 后端 · X-User-Id',
+        edges: [['p-login', 'a-login'], ['a-login', 's-auth']],
+        file: 'backend/app.py:58-74', lang: 'py',
+        text: '登录态是教学简化：没有 token / session。之后前端每次 TCM.api() 都把 user.id 放进 X-User-Id 请求头，后端 current_user_id() 读这个头，require_login() 取不到就抛 Unauthorized。答辩要主动说明：这个头是明文、可以伪造，正式项目应换成 JWT 或 session。',
+        code: `raw = request.headers.get("X-User-Id", "")          # app.py current_user_id()
+try:    return int(raw)
+except (TypeError, ValueError):    return None
+
+def require_login():
+    uid = current_user_id()
+    if not uid: raise Unauthorized("请先登录")
+    return uid`,
+      },
+      {
+        s: '安全回跳', w: '前端 · login.html 的 nextUrl()',
+        edges: [['p-login', 'a-login']],
+        file: 'frontend/login.html:75-81', lang: 'js',
+        text: '登录后回原页：顶栏登录链接、详情页「登录后可收藏」、收藏页都会带 ?next=。login.html 只接受以 / 开头、且第二个字符不是 / 或反斜杠的站内路径，否则回 /cases.html——这样 //evil.com 或 http://… 都被挡住，避免开放重定向。',
+        code: `function nextUrl() {
+  const n = TCM.qs("next");
+  const safe = n && n.charAt(0) === "/" && n.charAt(1) !== "/" && n.charAt(1) !== "\\\\";
+  return safe ? n : "/cases.html";
+}`,
+      },
+    ],
+  },
+
+  {
+    tab: '收藏批注',
+    title: '收藏与批注 · 登录后才能写的两张表',
+    steps: [
+      {
+        s: '加载详情', w: '前端 · case_detail.html',
+        edges: [['p-detail', 'a-case-get'], ['p-detail', 'a-notes-get']],
+        file: 'frontend/case_detail.html:176 · 196', lang: 'js',
+        text: '详情页打开时做两件事：GET /api/cases/<id> 取全文，后端顺带返回当前用户是否已收藏（favorited，省一次请求）；GET /api/cases/<id>/notes 取公开的批注列表。未登录也能看，只是收藏和写批注的入口会引导去登录并带 next 回跳。',
+        code: `const c = await TCM.api("/api/cases/" + id);                  // 正文 + favorited
+const rows = await TCM.api("/api/cases/" + id + "/notes");    // 批注列表（公开）`,
+      },
+      {
+        s: '切换收藏', w: '前端 → 路由 → case_service → MySQL',
+        edges: [['p-detail', 'a-fav'], ['a-fav', 's-case'], ['s-case', 'd-mysql']], sub: ['favorites'],
+        file: 'backend/services/case_service.py:185-200', lang: 'py',
+        text: '点「收藏」走 POST /api/cases/<id>/favorite，需要登录。toggle_favorite 先 _ensure_case 确认医案存在，再查 favorites：有就删、没有就插，返回 {favorited: false/true} 让按钮状态和数据库一致。表上有 (user_id, case_id) 唯一索引，不会重复收藏。',
+        code: `def toggle_favorite(user_id, case_id):
+    _ensure_case(case_id)
+    exists = db.query_one("SELECT id FROM favorites WHERE user_id = %s AND case_id = %s",
+                          (user_id, case_id))
+    if exists:
+        db.execute("DELETE FROM favorites WHERE id = %s", (exists["id"],))
+        return {"favorited": False}
+    db.execute("INSERT INTO favorites (user_id, case_id) VALUES (%s, %s)", (user_id, case_id))
+    return {"favorited": True}`,
+      },
+      {
+        s: '写批注', w: '前端 → 路由 → add_note → MySQL',
+        edges: [['p-detail', 'a-notes-post'], ['a-notes-post', 's-case'], ['s-case', 'd-mysql']], sub: ['case_notes'],
+        file: 'backend/services/case_service.py:224-248', lang: 'py',
+        text: '写批注也要登录：add_note 校验非空且不超过 5000 字，再 INSERT INTO case_notes。批注列表不要求登录、谁都能看；查询时 JOIN users 带出作者名。批注的正文和用户名在前端都用 TCM.esc() 转义后再插入 DOM。',
+        code: `nid, _ = db.execute(
+    "INSERT INTO case_notes (user_id, case_id, note) VALUES (%s, %s, %s)",
+    (user_id, case_id, note),
+)
+return {"id": nid, "note": note}
+# 列表：JOIN users 取作者名
+SELECT n.id, n.note, n.created_at, u.username FROM case_notes n
+JOIN users u ON u.id = n.user_id WHERE n.case_id = %s ORDER BY n.id DESC`,
+      },
+      {
+        s: '我的收藏', w: '前端 → 路由 → list_favorites',
+        edges: [['p-favs', 'a-favs'], ['a-favs', 's-case'], ['s-case', 'd-mysql']], sub: ['favorites', 'cases'],
+        file: 'backend/services/case_service.py:209-215', lang: 'sql',
+        text: '「我的收藏」页 GET /api/favorites?page=&size=，list_favorites 在 favorites 上 JOIN cases，只查当前 X-User-Id 的记录，按收藏顺序倒序分页；点「取消收藏」复用同一个 toggle 接口，然后重查当前页。',
+        code: `SELECT c.id, c.title, c.physician, c.dynasty, c.category, f.created_at AS fav_at
+FROM favorites f JOIN cases c ON c.id = f.case_id
+WHERE f.user_id = %s ORDER BY f.id DESC LIMIT %s OFFSET %s`,
+      },
+    ],
+  },
+
+  {
+    tab: '重建索引',
+    title: '重建索引 · 先写临时索引，成功后再切别名',
+    steps: [
+      {
+        s: '触发同步', w: '前端 · search.html',
+        edges: [['p-search', 'a-sync']],
+        file: 'frontend/search.html:458-472', lang: 'js',
+        text: '检索页右上角「重建索引」是兜底运维入口：未登录前端直接拦下提示；登录后 POST /api/sync。后端 api_sync 第一行就是 require_login()，因为这是会重灌全量数据的重操作，不能谁都能调。',
+        code: `if (!TCM.user()) { setNotice("重建索引需要先登录…", false); return; }
+const r = await TCM.api("/api/sync", { method: "POST" });
+const from = r.source === "mysql" ? "MySQL" : "JSON 种子";
+setNotice("索引已重建：" + r.count + " 条（数据源 " + from + "）", true);`,
+      },
+      {
+        s: '写入临时索引', w: '路由 → ensure_index_and_sync',
+        edges: [['p-search', 'a-sync'], ['a-sync', 's-search']],
+        file: 'backend/services/search_service.py:121-139', lang: 'py',
+        text: 'ensure_index_and_sync 第一步 _collect_docs()：从 MySQL 读全量 60 条转成 ES 文档，库里取不到才退回 JSON 种子；0 条直接拒绝（promote 空索引等于清空线上索引）。然后建临时索引 tcm_cases__staging_时间戳，bulk 写入并 refresh，立刻校验写入条数。',
+        code: `docs, source = _collect_docs()
+staging = es_client.staging_create()                 # tcm_cases__staging_YYYYmmddHHMMSS
+ok, failed = es_client.bulk_index(docs, index=staging)
+es_client.get_es().indices.refresh(index=staging)
+if failed or ok != len(docs):
+    es_client.staging_drop(staging)
+    return {"ok": False, "count": ok, "source": source,
+            "message": "同步中断：写入 %d 条、失败 %d 条，旧索引保持不变" % (...)}`,
+      },
+      {
+        s: '切换别名', w: '服务 → es_client.promote_staging',
+        edges: [['s-search', 'd-es']], sub: ['es-index'],
+        file: 'backend/es_client.py:133-150', lang: 'py',
+        text: '全部写成功才调 promote_staging()：删掉旧物理索引，把别名 tcm_cases 挂到新索引上。检索和单条写入都走别名，所以切换对调用方无感知。实测现在别名指向 tcm_cases__staging_20261217163523，60 条文档。',
+        code: `def promote_staging(staging, alias=None):
+    alias = alias or config.INDEX_NAME
+    old = []
+    if es.indices.exists_alias(name=alias):
+        old = list(es.indices.get_alias(name=alias).keys())
+    for name in old:
+        if name != staging:
+            es.indices.delete(index=name)
+    es.indices.put_alias(index=staging, name=alias)   # 别名切到新索引`,
+      },
+      {
+        s: '对比旧实现', w: '为什么不再「先删再建」',
+        edges: [['a-sync', 's-search'], ['p-search', 'a-sync']],
+        file: 'backend/services/search_service.py:108-149', lang: 'py',
+        text: '返回 {synced: true, count: 60, source: "mysql"}。对比旧实现先删旧索引再重建：bulk 中途失败时旧索引已经没了，检索直接空白；现在失败只清理临时索引、返回「旧索引保持不变」，线上检索不受影响。',
+        code: `# 旧：delete index → create index → bulk          （bulk 失败 = 索引为空，检索全挂）
+# 新：create staging → bulk → refresh → 校验条数 → put_alias → 删旧索引`,
+      },
+    ],
+  },
+
+  {
+    tab: '看板',
+    title: '数据看板 · ES 聚合优先，MySQL 兜底',
+    steps: [
+      {
+        s: '拉取三接口', w: '前端 · stats.html',
+        edges: [['p-stats', 'a-overview'], ['p-stats', 'a-dynasty'], ['p-stats', 'a-category']],
+        file: 'frontend/stats.html:64-68', lang: 'js',
+        text: '看板页一进来就用 Promise.all 并发请求总览、朝代分布、科别分布，三个接口返回结构一致，前端用纯 CSS 条形图渲染，不依赖任何图表库。',
+        code: `const [ov, dy, ca] = await Promise.all([
+  TCM.api("/api/stats/overview"),
+  TCM.api("/api/stats/dynasty"),
+  TCM.api("/api/stats/category"),
+]);`,
+      },
+      {
+        s: '统一聚合', w: '路由 → stats_service → ES',
+        edges: [['p-stats', 'a-dynasty'], ['a-dynasty', 's-stats'], ['s-stats', 'd-es']], sub: ['es-index'],
+        file: 'backend/services/stats_service.py:38-49', lang: 'py',
+        text: 'by_dynasty() / by_category() 都走 _by(field)：ES 上 size:0 的 terms 聚合，按桶返回 name / count，按数量降序；ES 挂掉就打印日志降级 MySQL。实测：内科 34、妇科 12、儿科 8、外科 6；朝代 7 个，医家 32 位。',
+        code: `def _by(field):
+    try:
+        if es_client.ping():
+            buckets = _es_terms(field)             # size:0 + terms 聚合
+            return {"dimension": field, "total": sum(b["count"] for b in buckets),
+                    "buckets": buckets, "source": "elasticsearch"}
+    except Exception as e:
+        print("[stats] ES 聚合失败，降级 MySQL：", repr(e))
+    rows = _mysql_terms(field)                     # GROUP BY 兜底，口径一致
+    return {"dimension": field, "total": sum(r["count"] for r in rows),
+            "buckets": rows, "source": "mysql"}`,
+      },
+      {
+        s: 'MySQL 兜底', w: '服务 → MySQL GROUP BY',
+        edges: [['s-stats', 'd-mysql']], sub: ['cases'],
+        file: 'backend/services/stats_service.py:29-35', lang: 'sql',
+        text: 'MySQL 侧的同一口径查询：排除 NULL 和空串后 GROUP BY，按数量降序。返回体多一个 source 字段标明数据来源，前端照常渲染。',
+        code: `SELECT dynasty AS name, COUNT(*) AS count
+FROM cases
+WHERE dynasty IS NOT NULL AND dynasty <> ''
+GROUP BY dynasty
+ORDER BY count DESC`,
+      },
+    ],
+  },
+];
+
+/* =========================================================
+   3. DOM 渲染：四列节点
+   ========================================================= */
+const $ = s => document.querySelector(s);
+const colsEl = $('#cols');
+const scrollEl = $('#colsScroll');
+const svg = $('#wires');
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+function escHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function renderNodes() {
+  $('#colPages').innerHTML = PAGES.map((n, i) =>
+    '<div class="node page" data-id="' + n.id + '" style="--d:' + (i * 0.03) + 's" title="' + n.name + ' · ' + n.file + '">' +
+      '<span class="glyph">' + n.glyph + '</span>' +
+      '<span><b>' + n.name + '</b><small>' + n.file + '</small></span>' +
+    '</div>').join('');
+
+  $('#colApis').innerHTML = APIS.map((n, i) =>
+    '<div class="node api" data-id="' + n.id + '" style="--d:' + (0.08 + i * 0.02) + 's" title="' + n.m + ' ' + n.path + '">' +
+      '<span class="method m-' + n.m.toLowerCase() + '">' + n.m + '</span>' +
+      '<span class="api-path">' + escHtml(n.path) + '</span>' +
+    '</div>').join('');
+
+  $('#colSvcs').innerHTML = SVCS.map((n, i) =>
+    '<div class="node svc" data-id="' + n.id + '" style="--d:' + (0.16 + i * 0.04) + 's" title="' + n.file + '">' +
+      '<div class="svc-top"><b>' + n.file + '</b><em>' + n.label + '</em></div>' +
+      '<div class="chips">' + n.fns.map(f => '<span class="chip">' + f + '</span>').join('') + '</div>' +
+    '</div>').join('');
+
+  $('#colStores').innerHTML = STORES.map((n, i) =>
+    '<div class="node store" data-id="' + n.id + '" style="--d:' + (0.24 + i * 0.04) + 's">' +
+      '<div class="store-top"><span class="store-ico ico-' + n.kind + '">' + n.ico + '</span><b>' + n.title + '</b></div>' +
+      '<div class="chips">' + n.chips.map(c =>
+        '<span class="chip" data-chip="' + c[0] + '">' + c[1] + '</span>').join('') + '</div>' +
+      '<div class="store-note">' + n.note + '</div>' +
+    '</div>').join('');
+}
+
+/* 节点索引：id → 元素 */
+const NODE_EL = {};
+function indexNodes() {
+  colsEl.querySelectorAll('.node').forEach(el => { NODE_EL[el.dataset.id] = el; });
+}
+
+/* =========================================================
+   4. 连线（SVG）：根据真实 DOM 位置计算贝塞尔曲线
+   ========================================================= */
+const outMap = {}, inMap = {};
+EDGES.forEach(([a, b]) => {
+  (outMap[a] = outMap[a] || []).push(b);
+  (inMap[b] = inMap[b] || []).push(a);
+});
+const EDGE_KEY = (a, b) => a + '→' + b;
+const EDGE_PATH = {};     // key → path 元素
+
+function buildWires() {
+  EDGES.forEach(([a, b]) => {
+    const p = document.createElementNS(SVG_NS, 'path');
+    p.setAttribute('class', 'edge');
+    p.dataset.key = EDGE_KEY(a, b);
+    svg.appendChild(p);
+    EDGE_PATH[EDGE_KEY(a, b)] = p;
+  });
+}
+
+function positionWires() {
+  const base = colsEl.getBoundingClientRect();
+  EDGES.forEach(([a, b]) => {
+    const ea = NODE_EL[a], eb = NODE_EL[b];
+    if (!ea || !eb) return;
+    const ra = ea.getBoundingClientRect(), rb = eb.getBoundingClientRect();
+    const x1 = ra.right - base.left, x2 = rb.left - base.left;
+    // 同一节点连出/连入多条线时，把端点沿节点高度均匀铺开，像树枝分叉
+    const oList = outMap[a], iList = inMap[b];
+    const oi = oList.indexOf(b), ii = iList.indexOf(a);
+    const y1 = ra.top - base.top + ra.height * (oi + 1) / (oList.length + 1);
+    const y2 = rb.top - base.top + rb.height * (ii + 1) / (iList.length + 1);
+    const dx = Math.max(26, (x2 - x1) * 0.46);
+    EDGE_PATH[EDGE_KEY(a, b)].setAttribute('d',
+      'M ' + x1.toFixed(1) + ' ' + y1.toFixed(1) +
+      ' C ' + (x1 + dx).toFixed(1) + ' ' + y1.toFixed(1) + ', ' +
+      (x2 - dx).toFixed(1) + ' ' + y2.toFixed(1) + ', ' +
+      x2.toFixed(1) + ' ' + y2.toFixed(1));
+  });
+}
+
+/* =========================================================
+   5. 代码高亮（先转义，再做一次性 token 替换，避免破坏标签）
+   ========================================================= */
+const KEYWORDS = {
+  py: 'def|return|if|elif|else|for|in|not|and|or|try|except|raise|class|import|from|as|None|True|False|with|pass|lambda|while|is',
+  js: 'const|let|var|await|async|function|return|if|else|try|catch|finally|new|this|true|false|null|for|of|in|throw|typeof|while',
+  sql: 'SELECT|FROM|WHERE|INSERT|INTO|VALUES|UPDATE|SET|DELETE|CREATE|TABLE|KEY|JOIN|ON|AND|OR|ORDER|BY|GROUP|LIMIT|OFFSET|COUNT|DISTINCT|NOT|NULL|DEFAULT|ENGINE|FOREIGN|REFERENCES|CASCADE',
+};
+
+function highlight(code, lang) {
+  const e = escHtml(code);
+  if (!KEYWORDS[lang]) return e;
+  const comment = lang === 'sql' ? '--[^\\n]*' : '(?:#[^\\n]*|//[^\\n]*)';
+  const str = '"(?:[^"\\\\\\n]|\\\\.)*"|\'(?:[^\'\\\\\\n]|\\\\.)*\'';
+  const re = new RegExp(
+    '(' + comment + ')|(' + str + ')|(@[\\w.]+)|\\b(' + KEYWORDS[lang] + ')\\b|\\b(\\d[\\d.]*)\\b', 'g');
+  return e.replace(re, (m, c, s, d, k, n) => {
+    if (c) return '<span class="tok-c">' + c + '</span>';
+    if (s) return '<span class="tok-s">' + s + '</span>';
+    if (d) return '<span class="tok-d">' + d + '</span>';
+    if (k) return '<span class="tok-k">' + k + '</span>';
+    if (n) return '<span class="tok-n">' + n + '</span>';
+    return m;
+  });
+}
+
+/* =========================================================
+   6. 状态与播放
+   ========================================================= */
+let flowIdx = 0;
+let stepIdx = 0;
+let playing = false;
+let stepStart = 0;
+let stepDur = 6000;
+let comets = [];        // { path, el, offset, speed }
+
+const elTabs = $('#tabs');
+const elTitle = $('#flowTitle');
+const elRail = $('#rail');
+const elWhere = $('#where');
+const elCounter = $('#counter');
+const elText = $('#text');
+const elFile = $('#file');
+const elLang = $('#lang');
+const elCode = $('#code');
+const elPrev = $('#prevBtn');
+const elNext = $('#nextBtn');
+const elPlay = $('#playBtn');
+const elBar = $('#progressBar');
+
+function renderTabs() {
+  elTabs.innerHTML = FLOWS.map((f, i) =>
+    '<button class="tab' + (i === flowIdx ? ' active' : '') + '" type="button" data-flow="' + i + '">' +
+      '<i>' + String(i).padStart(2, '0') + '</i>' + f.tab + '</button>').join('');
+  elTabs.querySelectorAll('.tab').forEach(b => {
+    b.onclick = () => selectFlow(Number(b.dataset.flow));
+  });
+}
+
+function renderRail(flow) {
+  elRail.innerHTML = '<div class="rail-h">本段步骤</div>' + flow.steps.map((st, i) =>
+    '<button class="rail-item" type="button" data-step="' + i + '">' +
+      '<span class="rn">' + String(i + 1).padStart(2, '0') + '</span>' + st.s + '</button>').join('');
+  elRail.querySelectorAll('.rail-item').forEach(b => {
+    b.onclick = () => { pause(); selectStep(Number(b.dataset.step)); };
+  });
+}
+
+/* 每条线对应的彗星（流动光点） */
+function buildComets(keys) {
+  $('#comets') && $('#comets').remove();
+  comets = [];
+  if (!keys.length) return;
+  const g = document.createElementNS(SVG_NS, 'g');
+  g.setAttribute('id', 'comets');
+  keys.forEach((k, i) => {
+    const path = EDGE_PATH[k];
+    if (!path) return;
+    const c = document.createElementNS(SVG_NS, 'circle');
+    c.setAttribute('r', '3');
+    c.setAttribute('class', 'comet');
+    g.appendChild(c);
+    comets.push({ path, el: c, offset: i * 0.37, speed: 0.9 });
+  });
+  svg.appendChild(g);
+}
+
+function clearHighlights() {
+  colsEl.querySelectorAll('.node').forEach(n => n.classList.remove('active', 'lit'));
+  colsEl.querySelectorAll('.edge').forEach(e => e.classList.remove('active', 'lit'));
+  colsEl.querySelectorAll('.chip.hot').forEach(c => c.classList.remove('hot'));
+}
+
+function applyStep(idx, instant) {
+  const flow = FLOWS[flowIdx];
+  const step = flow.steps[idx];
+  stepIdx = idx;
+  colsEl.classList.add('scene');
+  clearHighlights();
+
+  // 累计：前面步骤走过的链保持点亮，当前步骤高亮
+  const litNodes = new Set(), litEdges = new Set();
+  for (let i = 0; i <= idx; i++) {
+    const st = flow.steps[i];
+    (st.nodes || []).forEach(n => litNodes.add(n));
+    (st.edges || []).forEach(([a, b]) => { litNodes.add(a); litNodes.add(b); litEdges.add(EDGE_KEY(a, b)); });
+  }
+  const curNodes = new Set(step.nodes || []);
+  const curEdges = new Set((step.edges || []).map(([a, b]) => EDGE_KEY(a, b)));
+  (step.edges || []).forEach(([a, b]) => { curNodes.add(a); curNodes.add(b); });
+
+  litNodes.forEach(id => { const el = NODE_EL[id]; if (el) el.classList.add('lit'); });
+  Object.keys(EDGE_PATH).forEach(k => { if (litEdges.has(k)) EDGE_PATH[k].classList.add('lit'); });
+  curNodes.forEach(id => { const el = NODE_EL[id]; if (el) { el.classList.remove('lit'); el.classList.add('active'); } });
+  curEdges.forEach(k => {
+    const p = EDGE_PATH[k];
+    if (p) { p.classList.remove('lit'); p.classList.add('active'); }
+  });
+  (step.sub || []).forEach(chip => {
+    const c = colsEl.querySelector('.chip[data-chip="' + chip + '"]');
+    if (c) c.classList.add('hot');
+  });
+  buildComets(Array.from(curEdges));
+
+  // 文案与代码
+  elTitle.textContent = flow.title;
+  elWhere.textContent = step.w;
+  elCounter.textContent = '步骤 ' + (idx + 1) + ' / ' + flow.steps.length;
+  elText.textContent = step.text;
+  elFile.textContent = step.file;
+  elLang.textContent = step.lang;
+  elCode.innerHTML = highlight(step.code || '', step.lang);
+
+  // 步骤栏
+  elRail.querySelectorAll('.rail-item').forEach((b, i) => {
+    b.classList.toggle('active', i === idx);
+    b.classList.toggle('done', i < idx);
+  });
+
+  elPrev.disabled = idx === 0;
+  elNext.disabled = idx === flow.steps.length - 1;
+
+  // 自动播放时长：按讲解文字长度估算
+  stepDur = Math.max(4800, Math.min(12000, (step.text.length + (step.code || '').length * 0.35) * 52));
+  stepStart = performance.now();
+  elBar.style.width = '0%';
+
+  // 让当前步骤的第一个节点出现在可视区
+  const first = step.edges && step.edges.length ? NODE_EL[step.edges[0][0]] : (curNodes.size ? NODE_EL[Array.from(curNodes)[0]] : null);
+  if (first) {
+    const r = first.getBoundingClientRect();
+    const sr = scrollEl.getBoundingClientRect();
+    if (r.top < sr.top + 6 || r.bottom > sr.bottom - 6) {
+      first.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: instant ? 'auto' : 'smooth' });
+    }
+  }
+}
+
+function selectFlow(i) {
+  pause();
+  flowIdx = i;
+  renderTabs();
+  renderRail(FLOWS[i]);
+  applyStep(0, true);
+}
+
+function selectStep(i) {
+  applyStep(i, false);
+}
+
+function nextStep(auto) {
+  const flow = FLOWS[flowIdx];
+  if (stepIdx < flow.steps.length - 1) {
+    applyStep(stepIdx + 1, false);
+  } else if (auto) {
+    pause();
+  }
+}
+
+function prevStep() {
+  if (stepIdx > 0) applyStep(stepIdx - 1, false);
+}
+
+function play() {
+  const flow = FLOWS[flowIdx];
+  if (stepIdx === flow.steps.length - 1) applyStep(0, false);   // 在最后一步按播放 → 从头重播
+  playing = true;
+  stepStart = performance.now();
+  elPlay.textContent = '⏸ 暂停';
+}
+
+function pause() {
+  playing = false;
+  elPlay.textContent = '▶ 自动播放';
+}
+
+elPlay.onclick = () => { playing ? pause() : play(); };
+elPrev.onclick = () => { pause(); prevStep(); };
+elNext.onclick = () => { pause(); nextStep(false); };
+
+/* 键盘：← → 翻步，空格播放/暂停 */
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') { e.preventDefault(); pause(); nextStep(false); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); pause(); prevStep(); }
+  else if (e.key === ' ') { e.preventDefault(); playing ? pause() : play(); }
+});
+
+/* 节点点击：跳到第一个用到它的步骤（跳过“总览”，因为总览涵盖所有节点） */
+function findStepOfNode(id) {
+  // /api/health 不在业务链路里，点它就落到「总览 · 接口层」那一步
+  if (id === 'a-health') return { f: 0, s: 1 };
+  for (let i = 1; i < FLOWS.length; i++) {
+    for (let j = 0; j < FLOWS[i].steps.length; j++) {
+      const st = FLOWS[i].steps[j];
+      const used = (st.nodes || []).includes(id) ||
+        (st.edges || []).some(([a, b]) => a === id || b === id);
+      if (used) return { f: i, s: j };
+    }
+  }
+  return null;
+}
+
+function bindNodeEvents() {
+  Object.keys(NODE_EL).forEach(id => {
+    const el = NODE_EL[id];
+    el.addEventListener('mouseenter', () => {
+      el.classList.add('hover');
+      EDGES.forEach(([a, b]) => {
+        if (a === id || b === id) EDGE_PATH[EDGE_KEY(a, b)].classList.add('hover');
+      });
+    });
+    el.addEventListener('mouseleave', () => {
+      colsEl.querySelectorAll('.hover').forEach(x => x.classList.remove('hover'));
+    });
+    el.addEventListener('click', () => {
+      const hit = findStepOfNode(id);
+      if (!hit) return;
+      pause();
+      if (hit.f !== flowIdx) {
+        flowIdx = hit.f;
+        renderTabs();
+        renderRail(FLOWS[flowIdx]);
+      }
+      applyStep(hit.s, false);
+    });
+  });
+}
+
+/* =========================================================
+   7. 主循环：进度条 + 自动翻步 + 连线上的光点
+   ========================================================= */
+function tick(now) {
+  if (playing) {
+    const p = (now - stepStart) / stepDur;
+    elBar.style.width = Math.min(100, p * 100).toFixed(1) + '%';
+    if (p >= 1) nextStep(true);
+  }
+  comets.forEach(cm => {
+    const len = cm.path.getTotalLength();
+    if (!len) return;
+    const t = ((now / 1000) * cm.speed + cm.offset) % 1;
+    // easeInOutQuad，让光点进出节点时慢一点
+    const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    const pt = cm.path.getPointAtLength(len * e);
+    cm.el.setAttribute('cx', pt.x);
+    cm.el.setAttribute('cy', pt.y);
+    cm.el.style.opacity = (0.35 + 0.65 * Math.sin(Math.PI * t)).toFixed(2);
+  });
+  requestAnimationFrame(tick);
+}
+
+/* 尺寸变化时重算连线（节点位置变了，曲线要跟着走） */
+let lastSize = '';
+function onResize() {
+  const size = colsEl.offsetWidth + 'x' + colsEl.offsetHeight;
+  if (size === lastSize) return;
+  lastSize = size;
+  positionWires();
+}
+window.addEventListener('resize', () => requestAnimationFrame(onResize));
+if (window.ResizeObserver) new ResizeObserver(() => requestAnimationFrame(onResize)).observe(colsEl);
+
+/* =========================================================
+   8. 启动
+   ========================================================= */
+renderNodes();
+indexNodes();
+buildWires();
+bindNodeEvents();
+renderTabs();
+renderRail(FLOWS[0]);
+applyStep(0, true);
+positionWires();
+requestAnimationFrame(() => { positionWires(); requestAnimationFrame(tick); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => positionWires());
+</script>
+</body>
+</html>

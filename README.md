@@ -153,6 +153,7 @@ sql/
   seed.sql               60 条种子数据
 docs/
   api.md                 接口清单与返回示例
+ 演示-全链路图谱.html     答辩演示用：前后端调用链动画图谱（浏览器直接打开，离线可用）
 requirements.txt
 ```
 
