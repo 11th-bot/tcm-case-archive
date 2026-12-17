@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>医案详情 · 中医医案文献检索馆</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/css/antique.css">
 <style>
 .crumb{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);margin:0 0 14px}
@@ -52,7 +53,7 @@
 
           <div id="noteForm" style="display:none;margin-top:16px">
             <label for="noteText">写一条批注</label>
-            <textarea id="noteText" rows="3" placeholder="记录辨证思路、方药心得或存疑之处"></textarea>
+            <textarea id="noteText" rows="3" maxlength="5000" placeholder="记录辨证思路、方药心得或存疑之处"></textarea>
             <div style="margin-top:10px">
               <button class="btn" id="noteSave" type="button">保存批注</button>
             </div>
@@ -120,8 +121,10 @@
     const favBox = document.getElementById("favBox");
     const u = TCM.user();
     if (!u) {
-      favBox.innerHTML = '<a class="btn btn-ghost btn-block" href="/login.html">登录后可收藏</a>';
-      document.getElementById("noteHint").innerHTML = '<a href="/login.html">登录后可写批注</a>';
+      // 登录完回到本条医案，而不是统一跳台账页
+      const back = encodeURIComponent("/case_detail.html?id=" + id);
+      favBox.innerHTML = '<a class="btn btn-ghost btn-block" href="/login.html?next=' + back + '">登录后可收藏</a>';
+      document.getElementById("noteHint").innerHTML = '<a href="/login.html?next=' + back + '">登录后可写批注</a>';
       return;
     }
 

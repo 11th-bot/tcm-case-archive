@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>登录 · 中医医案文献检索馆</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/css/antique.css">
 </head>
 <body>
@@ -71,6 +72,15 @@
   const u = TCM.user();
   if (u) TCM.showMsg(msg, "当前已登录为 " + u.username + "，可直接进入医案台账", "ok");
 
+  /* 从「登录后可收藏 / 写批注」等入口会带 ?next=/case_detail.html?id=3 过来，
+     登录完回到原页面，不用用户自己找回去。
+     只接受站内路径（以 / 开头且不是 // 或 /\），否则可能被拼成跳到外站的开放重定向。 */
+  function nextUrl() {
+    const n = TCM.qs("next");
+    const safe = n && n.charAt(0) === "/" && n.charAt(1) !== "/" && n.charAt(1) !== "\\";
+    return safe ? n : "/cases.html";
+  }
+
   function switchMode(next) {
     mode = next;
     document.getElementById("tabLogin").className = next === "login" ? "active" : "";
@@ -99,7 +109,7 @@
       });
       TCM.setUser(user);
       TCM.showMsg(msg, "登录成功，正在进入…", "ok");
-      setTimeout(() => { location.href = "/cases.html"; }, 400);
+      setTimeout(() => { location.href = nextUrl(); }, 400);
     } catch (e) {
       TCM.showMsg(msg, e.message, "error");
     } finally {

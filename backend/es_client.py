@@ -13,6 +13,7 @@ import os
 import time
 
 from elasticsearch import Elasticsearch, helpers
+from elasticsearch.exceptions import NotFoundError
 
 import config
 
@@ -21,6 +22,21 @@ INDEX_MAPPING = {
     "settings": {
         "number_of_shards": 1,
         "number_of_replicas": 0,
+        # “张仲景”在 ik_max_word 下是一个整词，用户只输“仲景”命中不了；
+        # 再定义一套按 2 字滑窗切的 ngram 分词，挂在 physician.ngram 上兜住部分人名
+        "analysis": {
+            "tokenizer": {
+                "tcm_ngram": {
+                    "type": "ngram",
+                    "min_gram": 2,
+                    "max_gram": 2,
+                    "token_chars": ["letter", "digit"],
+                }
+            },
+            "analyzer": {
+                "tcm_ngram_analyzer": {"type": "custom", "tokenizer": "tcm_ngram"}
+            },
+        },
     },
     "mappings": {
         "properties": {
@@ -28,9 +44,13 @@ INDEX_MAPPING = {
             "title":      {"type": "text", "analyzer": "ik_max_word"},
             # physician / syndrome / source 既是筛选用的精确值（keyword 主字段），
             # 又要能被检索框搜到（"张仲景"搜不到等于没做检索），
-            # 所以各带一个分词子字段 .text —— keyword 本身不分词，搜 "仲景" 永远不会命中
+            # 所以各带一个分词子字段 .text —— keyword 本身不分词，搜 "仲景" 永远不会命中；
+            # physician 再多挂一个 ngram 子字段，让“仲景”→“张仲景”也能命中
             "physician":  {"type": "keyword",
-                           "fields": {"text": {"type": "text", "analyzer": "ik_max_word"}}},
+                           "fields": {
+                               "text": {"type": "text", "analyzer": "ik_max_word"},
+                               "ngram": {"type": "text", "analyzer": "tcm_ngram_analyzer"},
+                           }},
             "dynasty":    {"type": "keyword"},
             "category":   {"type": "keyword"},
             "syndrome":   {"type": "keyword",
@@ -89,16 +109,72 @@ def index_exists(index=None):
     return get_es().indices.exists(index=index or config.INDEX_NAME)
 
 
-def recreate_index(index=None):
-    """删掉旧索引并按 INDEX_MAPPING 重建。
+def staging_create():
+    """按 INDEX_MAPPING 新建一个临时索引，返回索引名。
 
-    注意：这一步会连同数据一起删掉，调用方必须在之后完成 bulk 写入。
+    重建索引改成「先写临时索引，全部成功后再切换别名」，不再先删旧索引：
+    以前 bulk 中途失败时旧索引已经删掉，检索直接变空。
+    """
+    name = "%s__staging_%s" % (config.INDEX_NAME, time.strftime("%Y%m%d%H%M%S"))
+    get_es().indices.create(index=name, body=INDEX_MAPPING)
+    return name
+
+
+def staging_drop(name):
+    """删除临时索引，失败不抛（只是清理现场）。"""
+    try:
+        es = get_es()
+        if es.indices.exists(index=name):
+            es.indices.delete(index=name)
+    except Exception:
+        pass
+
+
+def promote_staging(staging, alias=None):
+    """把临时索引转正：让它接管 config.INDEX_NAME 这个别名，旧索引删掉。
+
+    检索和单条写入都走别名，所以切换后调用方无感知。
+    兼容老数据：如果当前是直接叫 tcm_cases 的实体索引（没有别名），先删掉它再挂别名——
+    ES 不允许别名和实体索引同名。
+    """
+    alias = alias or config.INDEX_NAME
+    es = get_es()
+    old = []
+    if es.indices.exists_alias(name=alias):
+        old = list(es.indices.get_alias(name=alias).keys())
+    elif es.indices.exists(index=alias):
+        old = [alias]
+    for name in old:
+        if name != staging:
+            es.indices.delete(index=name)
+    es.indices.put_alias(index=staging, name=alias)
+
+
+def index_doc(doc, index=None):
+    """写入/覆盖单条文档。索引还没建时返回 False，交给「重建索引」处理。
+
+    不能让它自动建索引：动态 mapping 会把 physician 建成 text、created_at 建成 date 默认格式，
+    和 INDEX_MAPPING 不一致，之后再重建反而要排错。
     """
     index = index or config.INDEX_NAME
     es = get_es()
-    if es.indices.exists(index=index):
-        es.indices.delete(index=index)
-    es.indices.create(index=index, body=INDEX_MAPPING)
+    if not es.indices.exists(index=index):
+        return False
+    es.index(index=index, id=doc["id"], body=doc, refresh=True)
+    return True
+
+
+def delete_doc(doc_id, index=None):
+    """删除单条文档；索引里本来就没有也算成功（幂等）。"""
+    index = index or config.INDEX_NAME
+    es = get_es()
+    if not es.indices.exists(index=index):
+        return False
+    try:
+        es.delete(index=index, id=doc_id, refresh=True)
+    except NotFoundError:
+        pass
+    return True
 
 
 def load_seed():

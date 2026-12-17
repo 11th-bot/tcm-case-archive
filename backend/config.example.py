@@ -37,4 +37,6 @@ DATA_FILE = os.path.join(
 # ---------------- 服务 ----------------
 HOST = os.getenv("TCM_HOST", "127.0.0.1")
 PORT = int(os.getenv("TCM_PORT", "5000"))
-DEBUG = os.getenv("TCM_DEBUG", "1") == "1"
+# 调试模式默认关闭：开着时未捕获异常会弹 Werkzeug 交互式调试页（可在浏览器里执行代码），
+# 演示/投屏/局域网访问都不该开。排查问题时可临时 `set TCM_DEBUG=1` 再启动。
+DEBUG = os.getenv("TCM_DEBUG", "0") == "1"

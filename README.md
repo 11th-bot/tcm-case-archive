@@ -56,7 +56,7 @@ mysql -u root -p < sql/schema.sql
 mysql -u root -p < sql/seed.sql
 ```
 
-`seed.sql` 末尾自检查询应输出 16 条。
+`seed.sql` 末尾自检查询应输出 60 条（内科 34 / 妇科 12 / 儿科 8 / 外科 6；汉 4 / 唐 6 / 宋 9 / 金 6 / 元 6 / 明 10 / 清 19）。
 
 ### 2. 生成自己的数据库配置
 
@@ -95,18 +95,17 @@ python app.py
 
 ### 4. 建检索索引
 
-Elasticsearch 需先单独启动（7.17.x + analysis-ik 插件）。启动后在「知识检索」页点 **重建索引**，或：
+Elasticsearch 需先单独启动（7.17.x + analysis-ik 插件）。启动后在页面右上角注册 / 登录，再到「知识检索」页点 **重建索引**（需要登录，防止别人乱删索引重灌），或带登录用户 id 调接口：
 
 ```bash
-curl -X POST http://127.0.0.1:5000/api/sync
+curl -X POST http://127.0.0.1:5000/api/sync -H "X-User-Id: 1"
 ```
 
-返回 `同步完成：16 条` 即成功。ES 没启动时检索会自动走 MySQL LIKE 降级，页面上会标明 `MySQL 降级匹配`。
+返回 `同步完成：60 条（数据源 MySQL）` 即成功。ES 没启动时检索会自动走 MySQL LIKE 降级，页面上会标明 `MySQL 降级匹配`。
 
-> **索引结构改过就必须重建一次。** `es_client.py` 的 `INDEX_MAPPING` 里
-> `physician` / `syndrome` / `source` 各挂了一个分词子字段 `.text`（用于按医家、证型检索）。
-> 老索引没有这个子字段，新代码查它查不到时检索会静默降到 MySQL 模式 —— 表现是页面右上角
-> 显示「MySQL 降级匹配」。点一次「重建索引」即可恢复。
+> **重建是全量原子切换，不会再出现「同步失败索引变空」**：先按 `INDEX_MAPPING` 建一个临时索引 → bulk 写入并校验条数 → 全部成功才把别名 `tcm_cases` 切到新索引、删掉旧索引；中途失败只清理临时索引，线上检索照常可用。
+>
+> **平时不用点「重建索引」**：台账页新增 / 修改 / 删除医案时，后端会单条同步到 ES（先写 MySQL 再写索引，删除时两边都删）。只有两种情况需要重建：① 首次建索引；② 改了 `es_client.py` 的 `INDEX_MAPPING`（比如给 `physician` 挂 `.text` / `.ngram` 子字段、调了 ngram 分词器），老索引结构对不上，必须重建一次才生效。
 
 ### 5. 自检
 
@@ -116,30 +115,42 @@ curl http://127.0.0.1:5000/api/health
 
 `mysql` 与 `elasticsearch` 都应为 `true`。
 
+接口回归用冒烟脚本（服务启动后跑，跑完自动清理测试用户、测试医案、测试批注）：
+
+```bash
+python tests/smoke.py
+```
+
+共 47 项断言，覆盖：健康检查、台账分页与越界钳制、ES 全文检索与「仲景→张仲景」ngram 命中、未登录 401、
+注册 / 登录、字段超长校验、新增→检索→修改→删除全链路同步、收藏与批注、不存在的医案 404、
+看板 ES 聚合、405 返回 JSON、favicon 与 7 个页面可访问。全绿最后一行是 `通过 47 项，失败 0 项`。
+
 ## 项目结构
 
 ```
 backend/
-  app.py                 路由与统一响应、异常转 JSON
+  app.py                 路由与统一响应、异常转 JSON（含 405 / 未捕获异常兜底）
   config.example.py      配置模板（复制成 config.py 后填自己的密码）
   config.py              本机配置，含密码，已被 .gitignore 忽略、不入库
   db.py                  MySQL 访问层（query / query_one / execute）
-  es_client.py           ES 客户端、INDEX_MAPPING、bulk 写入
+  es_client.py           ES 客户端、INDEX_MAPPING（含 .text / ngram 子字段）、staging→别名 原子重建
   services/
-    auth_service.py      注册、登录（密码哈希）
-    case_service.py      医案增查、收藏、批注
-    search_service.py    索引同步、原文全文检索与高亮
-    stats_service.py     朝代 / 科别统计
-  data/cases_seed.json   种子数据（与 sql/seed.sql 保持一致）
+    auth_service.py      注册、登录（密码哈希；AuthError / Unauthorized 两种错误语义）
+    case_service.py      医案增删改查、字段长度校验、收藏、批注
+    search_service.py    索引同步（全量 / 单条）、原文全文检索与安全高亮
+    stats_service.py     看板统计（ES terms / cardinality 聚合，MySQL 兜底）
+  data/cases_seed.json   种子数据 60 条（与 sql/seed.sql 保持一致）
 frontend/
   index.html            馆藏首页（根路径 / 指向它）
   login.html  cases.html  case_detail.html  search.html  stats.html  favorites.html
+  favicon.svg           印章图标（各页 <link rel="icon">，/favicon.ico 也指向它）
   css/antique.css       统一视觉系统：宣纸底 + 赭石主色，按钮/表单/卡片/分页/空态
-  css/style.css         旧主题（墨绿），已无页面引用，仅留作对照
   js/common.js          顶栏与页脚注入、请求封装、登录态、分页
+tests/
+  smoke.py              接口冒烟测试（47 项断言，自动清理测试数据）
 sql/
   schema.sql             4 张表 + 索引 + 外键
-  seed.sql               16 条种子数据
+  seed.sql               60 条种子数据
 docs/
   api.md                 接口清单与返回示例
 requirements.txt
@@ -148,6 +159,18 @@ requirements.txt
 ## 接口文档
 
 见 `docs/api.md`。所有接口统一返回 `{code, message, data}`，`code=0` 为成功。
+
+## 已知限制与后续改进
+
+| 限制 | 说明 | 后续可以怎么做 |
+|---|---|---|
+| 登录态是明文请求头 `X-User-Id` | 教学简化：前端把 `user.id` 放进请求头，后端不做签名校验，理论上可被伪造 | 正式项目换 JWT / Session + 服务端校验；答辩时主动说明这是教学取舍 |
+| CORS 为 `*` | 方便前端另起端口调试，代价是任意站点都能跨域调接口 | 上线时收窄为具体来源，并加 CSRF token |
+| 跨库一致性靠代码保证 | 先写 MySQL 再单条写 ES；ES 没起时接口会返回 `indexed: false` 并提示稍后重建，没有分布式事务 | 用 binlog（Canal）或定时对账任务补偿 |
+| 批注只增不改不删 | 写错的批注只能删库 | 补 `DELETE /api/cases/<id>/notes/<nid>`，仅本人或管理员可删 |
+| 任何登录用户都能改删医案 | 没有角色区分 | `users` 表加 `role` 字段 + 管理员校验 |
+| 医案为教学整理稿 | 60 条据公开医案改写，非古籍逐字校勘 | 演示前按出处核对；继续扩充并标注版本 |
+| 调试模式默认关闭 | `TCM_DEBUG=1` 才开 Werkzeug 调试页；排错时临时开，演示/投屏务必别开 | — |
 
 ---
 

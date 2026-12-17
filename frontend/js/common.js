@@ -61,6 +61,11 @@ const TCM = {
       '<a href="' + href + '"' + (key === active ? ' class="active"' : "") + ">" + label + "</a>";
 
     host.className = "siteheader";
+    // 登录后回到当前页：带上 ?next=；在登录页本身就不再套一层 next（否则登录完又回登录页）
+    const onLogin = location.pathname.indexOf("/login") === 0;
+    const loginHref = onLogin
+      ? "/login.html"
+      : "/login.html?next=" + encodeURIComponent(location.pathname + location.search);
     host.innerHTML =
       '<header class="topbar"><div class="topbar-inner">' +
         '<a class="seal" href="/index.html" title="返回馆藏首页">医案<br>馆藏</a>' +
@@ -77,7 +82,7 @@ const TCM = {
           (u
             ? '<span class="who">' + TCM.esc(u.username) +
               '<button type="button" onclick="TCM.logout()">退出</button></span>'
-            : link("/login.html", "登录 / 注册", "login")) +
+            : link(loginHref, "登录 / 注册", "login")) +
         "</nav>" +
       "</div></header>";
   },

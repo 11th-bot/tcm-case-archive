@@ -16,15 +16,18 @@ HIGHLIGHT_FIELDS = {
     "content": {"fragment_size": 80, "number_of_fragments": 1, "no_match_size": 100},
     # 命中在医家/证型上时也要标出来，否则用户搜"张仲景"看到 5 条结果一条都没标红，会以为搜错了
     "physician.text": {"number_of_fragments": 0},
+    "physician.ngram": {"number_of_fragments": 0},
     "syndrome.text": {"number_of_fragments": 0},
 }
 
 # 检索字段与权重。title 最高；医家/证型次之（检索页要能按人按证找医案）；
 # category / dynasty 是 keyword，放在这里是为了让"内科""宋"这种直接输入也能命中，
-# 不必强迫用户一定去点左侧筛选
+# 不必强迫用户一定去点左侧筛选。
+# physician.ngram 权重略低于 physician.text：完整人名命中排在前，部分人名（"仲景"）也能兜住
 SEARCH_FIELDS = [
     "title^3",
     "physician.text^2",
+    "physician.ngram^1.5",
     "syndrome.text^2",
     "content",
     "source.text",
@@ -46,14 +49,24 @@ SOURCE_LABEL = {"mysql": "MySQL", "json": "JSON 种子"}
 def _safe_highlight(fragment):
     """把 ES 的高亮片段变成"只有 <em> 是标签"的安全 HTML。
 
-    先整段 html.escape，再把 \u0001/\u0002 标记换回真正的 <em>。
-    escape 不会动这两个控制字符，所以标记能原样找回来。
+    先整段 html.escape，再把 \uE000/\uE001 标记换回真正的 <em>。
+    escape 不会动这两个私用区字符，所以标记能原样找回来。
     """
     if not fragment:
         return fragment
     return (html.escape(fragment, quote=False)
             .replace(HL_OPEN, '<em class="hl">')
             .replace(HL_CLOSE, "</em>"))
+
+
+def _mark_substring(text, q):
+    """转义整段文本后，把检索词逐个子串标成 <em class="hl">（ngram 兜底高亮用）。"""
+    safe = html.escape(text or "", quote=False)
+    for word in (q or "").split():
+        if word and word in safe:
+            safe = safe.replace(html.escape(word, quote=False),
+                                '<em class="hl">' + html.escape(word, quote=False) + "</em>")
+    return safe
 
 
 def _to_doc(row):
@@ -95,29 +108,72 @@ def _collect_docs():
 def ensure_index_and_sync():
     """把医案全量灌进 ES。
 
-    顺序：删旧索引 → 按 INDEX_MAPPING 重建 → bulk 写入 → refresh
-    删和建之间索引是空的，所以 bulk 必须紧跟其后；任一步失败都会让索引没数据。
+    顺序：建临时索引 → bulk 写入 → refresh → 校验条数 → 切换别名（promote）。
+    旧索引在新索引完整写好之前一直可用，中途失败只清理临时索引、不动线上数据；
+    以前是「先删旧索引再建」，bulk 失败索引直接变空，检索全挂。
     返回 dict 而不是 True/False：前端要显示同步了多少条、数据从哪来。
     """
-    # ES 没起时 recreate_index 会抛连接异常，先自己挡掉，给一句人话
+    # ES 没起时先自己挡掉，给一句人话
     if not es_client.ping(force=True):
         return {"ok": False, "count": 0, "source": "-",
                 "message": "Elasticsearch 未连接，请先启动 ES 再同步"}
 
-    es_client.recreate_index()
     docs, source = _collect_docs()
-    ok, failed = es_client.bulk_index(docs)
-    # ES 是近实时的，不 refresh 的话写入后 1 秒内搜不到，演示时会被当成 bug
-    es_client.get_es().indices.refresh(index=config.INDEX_NAME)
+    if not docs:
+        # 0 条也 promote 的话等于把索引清空，直接拒绝
+        return {"ok": False, "count": 0, "source": source,
+                "message": "没有可同步的医案数据"}
 
-    if failed:
-        # 失败条数必须显式返回：raise_on_error=False 时错误不会抛出，
-        # 不看返回值就会出现"同步成功但索引是空的"
-        return {"ok": False, "count": ok, "source": source,
-                "message": "同步完成 %d 条，失败 %d 条（数据源 %s）"
-                           % (ok, failed, SOURCE_LABEL[source])}
+    staging = None
+    try:
+        staging = es_client.staging_create()
+        ok, failed = es_client.bulk_index(docs, index=staging)
+        # ES 是近实时的，不 refresh 的话写入后 1 秒内搜不到，演示时会被当成 bug
+        es_client.get_es().indices.refresh(index=staging)
+        if failed or ok != len(docs):
+            # 失败条数必须显式返回：raise_on_error=False 时错误不会抛出，
+            # 不看返回值就会出现"同步成功但索引是空的"
+            es_client.staging_drop(staging)
+            return {"ok": False, "count": ok, "source": source,
+                    "message": "同步中断：写入 %d 条、失败 %d 条，旧索引保持不变"
+                               % (ok, failed or (len(docs) - ok))}
+        es_client.promote_staging(staging)
+    except Exception as e:
+        if staging:
+            es_client.staging_drop(staging)
+        print("[search] 重建索引失败：", repr(e))
+        return {"ok": False, "count": 0, "source": source,
+                "message": "重建索引失败：%s，旧索引保持不变" % str(e)[:120]}
+
     return {"ok": True, "count": ok, "source": source,
             "message": "同步完成：%d 条（数据源 %s）" % (ok, SOURCE_LABEL[source])}
+
+
+def index_case(case_row):
+    """把单条医案写进索引（新增/修改后调用）。失败只返回 False，不影响主流程。
+
+    返回值给前端/接口提示用：同步成功就不必再让用户手动点「重建索引」。
+    """
+    if not es_client.ping():
+        return False
+    try:
+        doc = _to_doc(case_row)
+        doc.pop("favorited", None)       # 详情接口多带的字段，不属于索引文档
+        return es_client.index_doc(doc)
+    except Exception as e:
+        print("[search] 单条写入索引失败：", repr(e))
+        return False
+
+
+def delete_case_index(case_id):
+    """从索引里删掉一条医案（删除后调用）。失败只返回 False。"""
+    if not es_client.ping():
+        return False
+    try:
+        return es_client.delete_doc(case_id)
+    except Exception as e:
+        print("[search] 从索引删除失败：", repr(e))
+        return False
 
 
 def _search_by_es(q, dynasty, category, page, size):
@@ -167,6 +223,11 @@ def _search_by_es(q, dynasty, category, page, size):
             item["highlight_content"] = _safe_highlight(hl["content"][0])
         if hl.get("physician.text"):
             item["highlight_physician"] = _safe_highlight(hl["physician.text"][0])
+        elif hl.get("physician.ngram"):
+            # 走 ngram 命中的（如搜"仲景"命中"张仲景"）高亮片段可能带重叠标记，
+            # 只取纯文本再手动标出检索词，避免出现嵌套 <em>
+            frag = hl["physician.ngram"][0].replace(HL_OPEN, "").replace(HL_CLOSE, "")
+            item["highlight_physician"] = _mark_substring(frag, q)
         if hl.get("syndrome.text"):
             item["highlight_syndrome"] = _safe_highlight(hl["syndrome.text"][0])
         items.append(item)
@@ -202,6 +263,9 @@ def _search_by_mysql(q, dynasty, category, page, size):
 
     where_sql = ("WHERE " + " AND ".join(where)) if where else ""
     total = db.query_one("SELECT COUNT(*) AS n FROM cases " + where_sql, args)["n"]
+    pages = max(1, (total + size - 1) // size)
+    if page > pages:
+        page = pages          # 越界页码钳到最后一页
     rows = db.query(
         "SELECT id, title, physician, dynasty, category, syndrome, source,"
         " content, LEFT(content, 160) AS highlight_content"
@@ -216,7 +280,7 @@ def _search_by_mysql(q, dynasty, category, page, size):
         "total": total,
         "page": page,
         "size": size,
-        "pages": max(1, (total + size - 1) // size),
+        "pages": pages,
         "engine": "mysql-fallback",
         "items": rows,
     }
@@ -236,10 +300,18 @@ def search_cases(q="", dynasty="", category="", page=1, size=10):
     if not q and not dynasty and not category:
         raise ValueError("请输入检索关键词或选择筛选条件")
 
+    def _run(query_fn):
+        data = query_fn(q, dynasty, category, page, size)
+        if data["page"] > data["pages"]:
+            # 页码越界时 ES 的 from 超出范围，只会回空 hits；回到最后一页重查
+            data = query_fn(q, dynasty, category, data["pages"], size)
+        return data
+
     if es_client.ping():
         try:
-            return _search_by_es(q, dynasty, category, page, size)
-        except Exception:
-            # 索引还没建（index_not_found）时落到这里，用 MySQL 兜底
-            return _search_by_mysql(q, dynasty, category, page, size)
-    return _search_by_mysql(q, dynasty, category, page, size)
+            return _run(_search_by_es)
+        except Exception as e:
+            # 索引还没建（index_not_found）时落到这里，用 MySQL 兜底。
+            # 必须打日志：以前 except 静默吞掉，ES 侧 mapping/字段写错页面上完全看不出来
+            print("[search] ES 检索失败，降级 MySQL：", repr(e))
+    return _run(_search_by_mysql)

@@ -4,7 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>医案台账 · 中医医案文献检索馆</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/css/antique.css">
+<style>
+/* 台账行的编辑/删除小按钮：放在「阅读全文」下面，不抢主链接的注意力 */
+.ci-ops{display:flex;gap:6px}
+.ci-side .btn{min-height:26px;padding:0 10px;font-size:12px}
+</style>
 </head>
 <body>
 <div id="nav"></div>
@@ -57,48 +63,48 @@
     </div>
   </section>
 
-  <!-- 新增表单，默认收起 -->
+  <!-- 新增/编辑表单，默认收起；编辑时复用同一套字段 -->
   <section class="panel" id="formBox" style="display:none">
     <div class="panel-head">
-      <h2>录入新医案</h2>
+      <h2 id="formTitle">录入新医案</h2>
       <div class="aside">带 <span class="req">*</span> 为必填</div>
     </div>
     <div class="panel-body">
       <div class="field-row">
         <div class="field">
           <label for="f_title">病名 / 医案名<span class="req">*</span></label>
-          <input type="text" id="f_title" placeholder="如：肝郁脾虚 逍遥散证">
+          <input type="text" id="f_title" maxlength="120" placeholder="如：肝郁脾虚 逍遥散证">
         </div>
         <div class="field">
           <label for="f_physician">医家</label>
-          <input type="text" id="f_physician" placeholder="如：叶天士">
+          <input type="text" id="f_physician" maxlength="50" placeholder="如：叶天士">
         </div>
       </div>
 
       <div class="field-row">
         <div class="field">
           <label for="f_dynasty">朝代</label>
-          <input type="text" id="f_dynasty" placeholder="汉 / 唐 / 宋 / 金 / 元 / 明 / 清">
+          <input type="text" id="f_dynasty" maxlength="20" placeholder="汉 / 唐 / 宋 / 金 / 元 / 明 / 清">
         </div>
         <div class="field">
           <label for="f_category">科别</label>
-          <input type="text" id="f_category" placeholder="内科 / 妇科 / 儿科 / 外科">
+          <input type="text" id="f_category" maxlength="20" placeholder="内科 / 妇科 / 儿科 / 外科">
         </div>
         <div class="field">
           <label for="f_syndrome">证型</label>
-          <input type="text" id="f_syndrome" placeholder="如：肝郁脾虚">
+          <input type="text" id="f_syndrome" maxlength="120" placeholder="如：肝郁脾虚">
         </div>
       </div>
 
       <div class="field">
         <label for="f_source">出处</label>
-        <input type="text" id="f_source" placeholder="如：《临证指南医案》">
+        <input type="text" id="f_source" maxlength="200" placeholder="如：《临证指南医案》">
       </div>
 
       <div class="field">
         <label for="f_content">医案原文<span class="req">*</span></label>
-        <textarea id="f_content" rows="6" placeholder="录入患者情况、症状、脉舌、辨治与处方"></textarea>
-        <div class="field-hint">原文会进入 Elasticsearch 索引，用于全文检索。</div>
+        <textarea id="f_content" rows="6" maxlength="15000" placeholder="录入患者情况、症状、脉舌、辨治与处方"></textarea>
+        <div class="field-hint">保存后自动写入 Elasticsearch 索引，立即可被检索；无需再手动重建索引。</div>
       </div>
 
       <div class="toolbar-actions" style="margin-top:4px">
@@ -129,6 +135,7 @@
   TCM.footer();
   const SIZE = 8;
   let page = 1;
+  const loggedIn = !!TCM.user();   // 编辑/删除按钮只对已登录用户显示（后端同样会校验）
 
   const qBox = document.getElementById("q");
   const dBox = document.getElementById("dynasty");
@@ -160,7 +167,8 @@
 
     document.getElementById("totalNum").textContent = data.total;
     document.getElementById("listInfo").textContent =
-      "共 " + data.total + " 条 · 第 " + cur + " / " + Math.max(1, Math.ceil(data.total / size)) + " 页";
+      "共 " + data.total + " 条 · 第 " + cur + " / " + Math.max(1, Math.ceil(data.total / size)) + " 页" +
+      (loggedIn ? "" : " · 登录后可编辑 / 删除");
 
     if (!items.length) {
       list.innerHTML = '<div class="empty">' +
@@ -183,6 +191,12 @@
           "</div>" +
           '<div class="ci-side">' +
             '<a class="go" href="/case_detail.html?id=' + it.id + '">阅读全文 →</a>' +
+            (loggedIn
+              ? '<div class="ci-ops">' +
+                  '<button class="btn btn-ghost" data-edit="' + it.id + '" type="button">编辑</button>' +
+                  '<button class="btn btn-ghost" data-del="' + it.id + '" type="button">删除</button>' +
+                "</div>"
+              : "") +
           "</div>" +
         "</article>";
       }).join("");
@@ -190,9 +204,20 @@
     TCM.pager("pager", "pagerInfo", data.total, size, cur, load);
   }
 
-  /* 新增表单 */
+  /* 新增 / 编辑表单（共用一套字段：editingId 为空 = 新增，非空 = 编辑该条） */
   const formBox = document.getElementById("formBox");
   const toggleBtn = document.getElementById("toggleForm");
+  const formTitle = document.getElementById("formTitle");
+  const saveBtn = document.getElementById("saveBtn");
+  const FIELD_IDS = ["f_title", "f_physician", "f_dynasty", "f_category", "f_syndrome", "f_source", "f_content"];
+  let editingId = null;
+
+  function resetForm() {
+    editingId = null;
+    FIELD_IDS.forEach(id => { document.getElementById(id).value = ""; });
+    formTitle.textContent = "录入新医案";
+    saveBtn.textContent = "保存";
+  }
 
   function setFormOpen(open) {
     formBox.style.display = open ? "block" : "none";
@@ -200,10 +225,56 @@
     if (open) formBox.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  toggleBtn.onclick = () => setFormOpen(formBox.style.display === "none");
-  document.getElementById("cancelBtn").onclick = () => setFormOpen(false);
+  toggleBtn.onclick = () => {
+    const open = formBox.style.display === "none";
+    if (open) resetForm();                 // 从「＋ 新增医案」进来时清掉上次编辑的残留
+    setFormOpen(open);
+    if (!open) resetForm();
+  };
+  document.getElementById("cancelBtn").onclick = () => { setFormOpen(false); resetForm(); };
 
-  document.getElementById("saveBtn").onclick = async function () {
+  /* 编辑：列表只给摘要，先取详情拿到完整原文，再回填表单 */
+  async function openEdit(id) {
+    try {
+      const c = await TCM.api("/api/cases/" + id);
+      editingId = c.id;
+      document.getElementById("f_title").value = c.title || "";
+      document.getElementById("f_physician").value = c.physician || "";
+      document.getElementById("f_dynasty").value = c.dynasty || "";
+      document.getElementById("f_category").value = c.category || "";
+      document.getElementById("f_syndrome").value = c.syndrome || "";
+      document.getElementById("f_source").value = c.source || "";
+      document.getElementById("f_content").value = c.content || "";
+      formTitle.textContent = "编辑医案 #" + c.id;
+      saveBtn.textContent = "保存修改";
+      setFormOpen(true);
+    } catch (e) {
+      TCM.showMsg(msg, e.message, "error");
+    }
+  }
+
+  /* 列表里的编辑 / 删除按钮（事件委托，分页重绘后不用重新绑定） */
+  list.addEventListener("click", async e => {
+    const editBtn = e.target.closest("[data-edit]");
+    if (editBtn) { openEdit(editBtn.dataset.edit); return; }
+
+    const delBtn = e.target.closest("[data-del]");
+    if (!delBtn) return;
+    const id = delBtn.dataset.del;
+    if (!window.confirm("确定删除这条医案？该医案的收藏与批注也会一并删除，且无法恢复。")) return;
+    delBtn.disabled = true;
+    try {
+      await TCM.api("/api/cases/" + id, { method: "DELETE" });
+      if (editingId && String(editingId) === String(id)) { resetForm(); setFormOpen(false); }
+      TCM.showMsg(msg, "医案 #" + id + " 已删除", "ok");
+      load(page);          // 当前页删空时后端会把越界页码钳到最后一页
+    } catch (err) {
+      delBtn.disabled = false;
+      TCM.showMsg(msg, err.message, "error");
+    }
+  });
+
+  saveBtn.onclick = async function () {
     const body = {
       title: document.getElementById("f_title").value.trim(),
       physician: document.getElementById("f_physician").value.trim(),
@@ -217,14 +288,19 @@
       TCM.showMsg(msg, "病名和医案原文不能为空", "error");
       return;
     }
+    const editing = editingId;
     this.disabled = true;
     try {
-      await TCM.api("/api/cases", { method: "POST", body: JSON.stringify(body) });
-      TCM.showMsg(msg, "新增成功。到「知识检索」页点一次「重建索引」即可被检索到。", "ok");
-      ["f_title", "f_physician", "f_dynasty", "f_category", "f_syndrome", "f_source", "f_content"]
-        .forEach(id => { document.getElementById(id).value = ""; });
+      const r = editing
+        ? await TCM.api("/api/cases/" + editing, { method: "PUT", body: JSON.stringify(body) })
+        : await TCM.api("/api/cases", { method: "POST", body: JSON.stringify(body) });
+      const done = editing ? "修改已保存" : "新增成功";
+      TCM.showMsg(msg,
+        r.indexed ? done + "，检索索引已同步" : done + "，但检索索引未同步（Elasticsearch 未连接），稍后可在检索页点「重建索引」",
+        "ok");
+      resetForm();
       setFormOpen(false);
-      load(1);
+      load(editing ? page : 1);
     } catch (e) {
       TCM.showMsg(msg, e.message, "error");
     } finally {

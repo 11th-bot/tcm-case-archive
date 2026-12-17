@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>知识检索 · 中医医案文献检索馆</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/css/antique.css">
 <style>
 /* 检索页专属：检索带、筛选栏、结果卡；按钮/表单/分页/高亮走 antique.css */
@@ -151,7 +152,7 @@ em.hl{color:var(--hl);font-style:normal;font-weight:700}
       </label>
       <button class="btn-main" id="searchBtn" type="button">检索</button>
       <button class="btn-sub" id="syncBtn" type="button"
-              title="把 MySQL 里的医案全量重灌进 Elasticsearch 索引">重建索引</button>
+              title="把 MySQL 里的医案全量重灌进 Elasticsearch 索引（需登录；写入临时索引成功后原子切换，不影响线上检索）">重建索引</button>
     </div>
     <div class="sb-tip">
       <span>多个词用空格分隔，词与词之间按「与」匹配；命中的原文片段以朱色标出。</span>
@@ -454,13 +455,19 @@ em.hl{color:var(--hl);font-style:normal;font-weight:700}
   };
 
   document.getElementById("syncBtn").onclick = async function () {
+    // 重建索引是重操作，后端要求登录；本地先挡一道，省一次必然失败的请求
+    if (!TCM.user()) {
+      setNotice("重建索引需要先登录（点右上角「登录 / 注册」后再试）", false);
+      return;
+    }
     this.disabled = true;
     setNotice("正在重建索引…", true);
     try {
       const r = await TCM.api("/api/sync", { method: "POST" });
       const from = r.source === "mysql" ? "MySQL" : "JSON 种子";
       setNotice("索引已重建：" + r.count + " 条（数据源 " + from + "）", true);
-      // 台账页刚新增的医案，同步后立刻重查一次才看得到
+      // 全量重建后立刻重查一次（无论是否有检索词），结果条数/筛选计数都以新索引为准
+      loadCounts();
       if (state.q || state.dynasty || state.category) run(1);
     } catch (e) {
       setNotice(e.message, false);

@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>我的收藏 · 中医医案文献检索馆</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="stylesheet" href="/css/antique.css">
 <style>
 /* 收藏条目：取消按钮做成描边小按钮，避免和正文抢注意力 */
@@ -52,7 +53,7 @@
   if (!TCM.user()) {
     document.getElementById("totalNum").textContent = "0";
     list.innerHTML = '<div class="empty"><div class="big">需要登录</div>' +
-      '收藏是个人数据，<a href="/login.html">登录</a> 后查看。</div>';
+      '收藏是个人数据，<a href="/login.html?next=' + encodeURIComponent("/favorites.html") + '">登录</a> 后查看。</div>';
     return;
   }
 

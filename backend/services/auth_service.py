@@ -9,7 +9,11 @@ import db
 
 
 class AuthError(Exception):
-    """业务校验失败，由 app.py 转成 400 + message。"""
+    """业务校验失败（用户名太短、密码不足 6 位、用户名已存在等），由 app.py 转成 code=1 + HTTP 400。"""
+
+
+class Unauthorized(AuthError):
+    """未登录或账号密码错误，由 app.py 转成 code=401 + HTTP 401。"""
 
 
 def register(username, password):
@@ -36,5 +40,5 @@ def login(username, password):
         ((username or "").strip(),),
     )
     if not row or not check_password_hash(row["password_hash"], password or ""):
-        raise AuthError("用户名或密码错误")
+        raise Unauthorized("用户名或密码错误")
     return {"id": row["id"], "username": row["username"]}
